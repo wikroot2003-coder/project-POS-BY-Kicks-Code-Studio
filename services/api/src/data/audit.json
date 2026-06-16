@@ -1,0 +1,125 @@
+{
+  "logs": [
+    {
+      "id": "audit-1781152536745-l2e9kh0z0",
+      "action": "staff_create",
+      "targetId": "staff-1781152536742-nx9fjyby7",
+      "targetType": "staff",
+      "performedBy": "staff-1769439945139-mlpj5d5s2",
+      "timestamp": 1781152536745,
+      "details": {
+        "name": "ไำพะัีรนย",
+        "role": "OWNER"
+      }
+    },
+    {
+      "id": "audit-1781145396228-fapxlhoon",
+      "action": "staff_delete",
+      "targetId": "staff-003",
+      "targetType": "staff",
+      "performedBy": "staff-1769439945139-mlpj5d5s2",
+      "timestamp": 1781145396228,
+      "details": {
+        "name": "อาร์ต",
+        "role": "CASHIER"
+      }
+    },
+    {
+      "id": "audit-1781145393360-j17p800sc",
+      "action": "staff_delete",
+      "targetId": "staff-002",
+      "targetType": "staff",
+      "performedBy": "staff-1769439945139-mlpj5d5s2",
+      "timestamp": 1781145393360,
+      "details": {
+        "name": "มินท์",
+        "role": "SERVICE"
+      }
+    },
+    {
+      "id": "audit-1781145389812-3y7tbn1xe",
+      "action": "staff_delete",
+      "targetId": "staff-001",
+      "targetType": "staff",
+      "performedBy": "staff-1769439945139-mlpj5d5s2",
+      "timestamp": 1781145389812,
+      "details": {
+        "name": "กานต์",
+        "role": "SUPERVISOR"
+      }
+    },
+    {
+      "id": "audit-1781145387344-qddfhrfzk",
+      "action": "staff_delete",
+      "targetId": "staff-004",
+      "targetType": "staff",
+      "performedBy": "staff-1769439945139-mlpj5d5s2",
+      "timestamp": 1781145387345,
+      "details": {
+        "name": "แบงค์",
+        "role": "ORDER"
+      }
+    },
+    {
+      "id": "audit-1781145384863-kvdvzuwqc",
+      "action": "staff_delete",
+      "targetId": "staff-005",
+      "targetType": "staff",
+      "performedBy": "staff-1769439945139-mlpj5d5s2",
+      "timestamp": 1781145384863,
+      "details": {
+        "name": "ฝน",
+        "role": "TAKEAWAY"
+      }
+    },
+    {
+      "id": "audit-1781145382343-z1p2umb0p",
+      "action": "staff_delete",
+      "targetId": "staff-006",
+      "targetType": "staff",
+      "performedBy": "staff-1769439945139-mlpj5d5s2",
+      "timestamp": 1781145382343,
+      "details": {
+        "name": "โอม",
+        "role": "OWNER"
+      }
+    },
+    {
+      "id": "audit-1781145322701-78vsp7pmh",
+      "action": "staff_update",
+      "targetId": "staff-006",
+      "targetType": "staff",
+      "performedBy": "staff-1769439945139-mlpj5d5s2",
+      "timestamp": 1781145322701,
+      "details": {
+        "name": "โอม",
+        "role": "OWNER"
+      }
+    },
+    {
+      "id": "audit-1769441100585-ryonb5ozj",
+      "action": "staff_update",
+      "targetId": "staff-006",
+      "targetType": "staff",
+      "performedBy": "staff-1769439945139-mlpj5d5s2",
+      "timestamp": 1769441100585,
+      "details": {
+        "name": "โอม",
+        "role": "OWNER"
+      }
+    },
+    {
+      "id": "audit-1769439945141-f2n5l5cp1",
+      "action": "staff_create",
+      "targetId": "staff-1769439945139-mlpj5d5s2",
+      "targetType": "staff",
+      "performedBy": "OWNER",
+      "timestamp": 1769439945141,
+      "details": {
+        "name": "ww",
+        "role": "SUPERVISOR"
+      }
+    }
+  ],
+  "updatedAt": 1781152536745
+}

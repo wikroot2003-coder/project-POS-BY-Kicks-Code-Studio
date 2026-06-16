@@ -1,0 +1,11 @@
+{
+  "name": "@pos/print",
+  "private": true,
+  "version": "0.0.1",
+  "type": "module",
+  "scripts": {
+    "dev": "node src/index.js",
+    "lint": "echo print:lint",
+    "typecheck": "echo print:typecheck"
+  }
+}

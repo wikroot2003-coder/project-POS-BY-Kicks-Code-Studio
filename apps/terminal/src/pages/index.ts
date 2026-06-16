@@ -1,0 +1,10 @@
+export { default as LoginPage } from "./LoginPage";
+export { default as ModeSelectPage } from "./ModeSelectPage";
+export { default as ZonesPage } from "./ZonesPage";
+export { default as TablesPage } from "./TablesPage";
+export { default as TablePage } from "./TablePage";
+export { default as MenuPage } from "./MenuPage";
+export { default as FollowUpPage } from "./FollowUpPage";
+export { default as KotPreviewPage } from "./KotPreviewPage";
+export { default as TakeawayMapPage } from "./TakeawayMapPage";
+export { default as BackofficePage } from "./BackofficePage";

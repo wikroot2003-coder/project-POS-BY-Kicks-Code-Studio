@@ -1,0 +1,9 @@
+{
+  "slots": [
+    { "id": "open", "label": "กะเปิด", "start": "09:00", "end": "16:00" },
+    { "id": "mid", "label": "กะกลาง", "start": "11:00", "end": "19:00" },
+    { "id": "close", "label": "กะปิด", "start": "16:00", "end": "23:00" }
+  ],
+  "minimum": { "open": 2, "mid": 2, "close": 2 },
+  "updatedAt": 0
+}

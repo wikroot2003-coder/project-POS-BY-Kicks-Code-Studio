@@ -1,0 +1,1938 @@
+{
+  "zones": [
+    {
+      "id": "OUT",
+      "label": "OUT",
+      "type": "DINE_IN"
+    },
+    {
+      "id": "AIR_A",
+      "label": "AIR_A",
+      "type": "DINE_IN"
+    },
+    {
+      "id": "AIR_B",
+      "label": "AIR_B",
+      "type": "DINE_IN"
+    },
+    {
+      "id": "AIR_C",
+      "label": "AIR_C",
+      "type": "DINE_IN"
+    },
+    {
+      "id": "AIR_D",
+      "label": "AIR_D",
+      "type": "DINE_IN"
+    },
+    {
+      "id": "VIP1",
+      "label": "VIP1",
+      "type": "DINE_IN"
+    },
+    {
+      "id": "VIP2",
+      "label": "VIP2",
+      "type": "DINE_IN"
+    },
+    {
+      "id": "VIP3",
+      "label": "VIP3",
+      "type": "DINE_IN"
+    },
+    {
+      "id": "VIP4",
+      "label": "VIP4",
+      "type": "DINE_IN"
+    },
+    {
+      "id": "GF",
+      "label": "GrabFood",
+      "type": "TAKEAWAY"
+    },
+    {
+      "id": "LM",
+      "label": "LINE MAN",
+      "type": "TAKEAWAY"
+    },
+    {
+      "id": "RBH",
+      "label": "Robinhood",
+      "type": "TAKEAWAY"
+    },
+    {
+      "id": "SP",
+      "label": "ShopeeFood",
+      "type": "TAKEAWAY"
+    }
+  ],
+  "tables": [
+    {
+      "id": "OUT-001",
+      "label": "OUT-001",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-002",
+      "label": "OUT-002",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-003",
+      "label": "OUT-003",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-004",
+      "label": "OUT-004",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-005",
+      "label": "OUT-005",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-006",
+      "label": "OUT-006",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-007",
+      "label": "OUT-007",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-008",
+      "label": "OUT-008",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-009",
+      "label": "OUT-009",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-010",
+      "label": "OUT-010",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-011",
+      "label": "OUT-011",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-012",
+      "label": "OUT-012",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-013",
+      "label": "OUT-013",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-014",
+      "label": "OUT-014",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-015",
+      "label": "OUT-015",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-016",
+      "label": "OUT-016",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-017",
+      "label": "OUT-017",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-018",
+      "label": "OUT-018",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-019",
+      "label": "OUT-019",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-020",
+      "label": "OUT-020",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-021",
+      "label": "OUT-021",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-022",
+      "label": "OUT-022",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-023",
+      "label": "OUT-023",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-024",
+      "label": "OUT-024",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-025",
+      "label": "OUT-025",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-026",
+      "label": "OUT-026",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-027",
+      "label": "OUT-027",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-028",
+      "label": "OUT-028",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-029",
+      "label": "OUT-029",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-030",
+      "label": "OUT-030",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-031",
+      "label": "OUT-031",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-032",
+      "label": "OUT-032",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-033",
+      "label": "OUT-033",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-034",
+      "label": "OUT-034",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-035",
+      "label": "OUT-035",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-036",
+      "label": "OUT-036",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-037",
+      "label": "OUT-037",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-038",
+      "label": "OUT-038",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-039",
+      "label": "OUT-039",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-040",
+      "label": "OUT-040",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-041",
+      "label": "OUT-041",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-042",
+      "label": "OUT-042",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-043",
+      "label": "OUT-043",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-044",
+      "label": "OUT-044",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-045",
+      "label": "OUT-045",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-046",
+      "label": "OUT-046",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-047",
+      "label": "OUT-047",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-048",
+      "label": "OUT-048",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-049",
+      "label": "OUT-049",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-050",
+      "label": "OUT-050",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-051",
+      "label": "OUT-051",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-052",
+      "label": "OUT-052",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-053",
+      "label": "OUT-053",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-054",
+      "label": "OUT-054",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-055",
+      "label": "OUT-055",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-056",
+      "label": "OUT-056",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-057",
+      "label": "OUT-057",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-058",
+      "label": "OUT-058",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-059",
+      "label": "OUT-059",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-060",
+      "label": "OUT-060",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-061",
+      "label": "OUT-061",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-062",
+      "label": "OUT-062",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-063",
+      "label": "OUT-063",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-064",
+      "label": "OUT-064",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-065",
+      "label": "OUT-065",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-066",
+      "label": "OUT-066",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-067",
+      "label": "OUT-067",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-068",
+      "label": "OUT-068",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-069",
+      "label": "OUT-069",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-070",
+      "label": "OUT-070",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-071",
+      "label": "OUT-071",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-072",
+      "label": "OUT-072",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-073",
+      "label": "OUT-073",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-074",
+      "label": "OUT-074",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-075",
+      "label": "OUT-075",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-076",
+      "label": "OUT-076",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-077",
+      "label": "OUT-077",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-078",
+      "label": "OUT-078",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-079",
+      "label": "OUT-079",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-080",
+      "label": "OUT-080",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-081",
+      "label": "OUT-081",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-082",
+      "label": "OUT-082",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-083",
+      "label": "OUT-083",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-084",
+      "label": "OUT-084",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-085",
+      "label": "OUT-085",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-086",
+      "label": "OUT-086",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-087",
+      "label": "OUT-087",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-088",
+      "label": "OUT-088",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-089",
+      "label": "OUT-089",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-090",
+      "label": "OUT-090",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-091",
+      "label": "OUT-091",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-092",
+      "label": "OUT-092",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-093",
+      "label": "OUT-093",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-094",
+      "label": "OUT-094",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-095",
+      "label": "OUT-095",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-096",
+      "label": "OUT-096",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-097",
+      "label": "OUT-097",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-098",
+      "label": "OUT-098",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-099",
+      "label": "OUT-099",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-100",
+      "label": "OUT-100",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "AIR_A-001",
+      "label": "AIR_A-001",
+      "zoneId": "AIR_A",
+      "seats": 4
+    },
+    {
+      "id": "AIR_A-002",
+      "label": "AIR_A-002",
+      "zoneId": "AIR_A",
+      "seats": 4
+    },
+    {
+      "id": "AIR_A-003",
+      "label": "AIR_A-003",
+      "zoneId": "AIR_A",
+      "seats": 4
+    },
+    {
+      "id": "AIR_A-004",
+      "label": "AIR_A-004",
+      "zoneId": "AIR_A",
+      "seats": 4
+    },
+    {
+      "id": "AIR_A-005",
+      "label": "AIR_A-005",
+      "zoneId": "AIR_A",
+      "seats": 4
+    },
+    {
+      "id": "AIR_A-006",
+      "label": "AIR_A-006",
+      "zoneId": "AIR_A",
+      "seats": 4
+    },
+    {
+      "id": "AIR_A-007",
+      "label": "AIR_A-007",
+      "zoneId": "AIR_A",
+      "seats": 4
+    },
+    {
+      "id": "AIR_A-008",
+      "label": "AIR_A-008",
+      "zoneId": "AIR_A",
+      "seats": 4
+    },
+    {
+      "id": "AIR_A-009",
+      "label": "AIR_A-009",
+      "zoneId": "AIR_A",
+      "seats": 4
+    },
+    {
+      "id": "AIR_A-010",
+      "label": "AIR_A-010",
+      "zoneId": "AIR_A",
+      "seats": 4
+    },
+    {
+      "id": "AIR_A-011",
+      "label": "AIR_A-011",
+      "zoneId": "AIR_A",
+      "seats": 4
+    },
+    {
+      "id": "AIR_A-012",
+      "label": "AIR_A-012",
+      "zoneId": "AIR_A",
+      "seats": 4
+    },
+    {
+      "id": "AIR_A-013",
+      "label": "AIR_A-013",
+      "zoneId": "AIR_A",
+      "seats": 4
+    },
+    {
+      "id": "AIR_A-014",
+      "label": "AIR_A-014",
+      "zoneId": "AIR_A",
+      "seats": 4
+    },
+    {
+      "id": "AIR_A-015",
+      "label": "AIR_A-015",
+      "zoneId": "AIR_A",
+      "seats": 4
+    },
+    {
+      "id": "AIR_A-016",
+      "label": "AIR_A-016",
+      "zoneId": "AIR_A",
+      "seats": 4
+    },
+    {
+      "id": "AIR_A-017",
+      "label": "AIR_A-017",
+      "zoneId": "AIR_A",
+      "seats": 4
+    },
+    {
+      "id": "AIR_A-018",
+      "label": "AIR_A-018",
+      "zoneId": "AIR_A",
+      "seats": 4
+    },
+    {
+      "id": "AIR_A-019",
+      "label": "AIR_A-019",
+      "zoneId": "AIR_A",
+      "seats": 4
+    },
+    {
+      "id": "AIR_A-020",
+      "label": "AIR_A-020",
+      "zoneId": "AIR_A",
+      "seats": 4
+    },
+    {
+      "id": "AIR_A-021",
+      "label": "AIR_A-021",
+      "zoneId": "AIR_A",
+      "seats": 4
+    },
+    {
+      "id": "AIR_A-022",
+      "label": "AIR_A-022",
+      "zoneId": "AIR_A",
+      "seats": 4
+    },
+    {
+      "id": "AIR_A-023",
+      "label": "AIR_A-023",
+      "zoneId": "AIR_A",
+      "seats": 4
+    },
+    {
+      "id": "AIR_A-024",
+      "label": "AIR_A-024",
+      "zoneId": "AIR_A",
+      "seats": 4
+    },
+    {
+      "id": "AIR_A-025",
+      "label": "AIR_A-025",
+      "zoneId": "AIR_A",
+      "seats": 4
+    },
+    {
+      "id": "AIR_B-001",
+      "label": "AIR_B-001",
+      "zoneId": "AIR_B",
+      "seats": 4
+    },
+    {
+      "id": "AIR_B-002",
+      "label": "AIR_B-002",
+      "zoneId": "AIR_B",
+      "seats": 4
+    },
+    {
+      "id": "AIR_B-003",
+      "label": "AIR_B-003",
+      "zoneId": "AIR_B",
+      "seats": 4
+    },
+    {
+      "id": "AIR_B-004",
+      "label": "AIR_B-004",
+      "zoneId": "AIR_B",
+      "seats": 4
+    },
+    {
+      "id": "AIR_B-005",
+      "label": "AIR_B-005",
+      "zoneId": "AIR_B",
+      "seats": 4
+    },
+    {
+      "id": "AIR_B-006",
+      "label": "AIR_B-006",
+      "zoneId": "AIR_B",
+      "seats": 4
+    },
+    {
+      "id": "AIR_B-007",
+      "label": "AIR_B-007",
+      "zoneId": "AIR_B",
+      "seats": 4
+    },
+    {
+      "id": "AIR_B-008",
+      "label": "AIR_B-008",
+      "zoneId": "AIR_B",
+      "seats": 4
+    },
+    {
+      "id": "AIR_C-001",
+      "label": "AIR_C-001",
+      "zoneId": "AIR_C",
+      "seats": 4
+    },
+    {
+      "id": "AIR_C-002",
+      "label": "AIR_C-002",
+      "zoneId": "AIR_C",
+      "seats": 4
+    },
+    {
+      "id": "AIR_C-003",
+      "label": "AIR_C-003",
+      "zoneId": "AIR_C",
+      "seats": 4
+    },
+    {
+      "id": "AIR_C-004",
+      "label": "AIR_C-004",
+      "zoneId": "AIR_C",
+      "seats": 4
+    },
+    {
+      "id": "AIR_C-005",
+      "label": "AIR_C-005",
+      "zoneId": "AIR_C",
+      "seats": 4
+    },
+    {
+      "id": "AIR_C-006",
+      "label": "AIR_C-006",
+      "zoneId": "AIR_C",
+      "seats": 4
+    },
+    {
+      "id": "AIR_C-007",
+      "label": "AIR_C-007",
+      "zoneId": "AIR_C",
+      "seats": 4
+    },
+    {
+      "id": "AIR_C-008",
+      "label": "AIR_C-008",
+      "zoneId": "AIR_C",
+      "seats": 4
+    },
+    {
+      "id": "AIR_C-009",
+      "label": "AIR_C-009",
+      "zoneId": "AIR_C",
+      "seats": 4
+    },
+    {
+      "id": "AIR_C-010",
+      "label": "AIR_C-010",
+      "zoneId": "AIR_C",
+      "seats": 4
+    },
+    {
+      "id": "AIR_C-011",
+      "label": "AIR_C-011",
+      "zoneId": "AIR_C",
+      "seats": 4
+    },
+    {
+      "id": "AIR_C-012",
+      "label": "AIR_C-012",
+      "zoneId": "AIR_C",
+      "seats": 4
+    },
+    {
+      "id": "AIR_C-013",
+      "label": "AIR_C-013",
+      "zoneId": "AIR_C",
+      "seats": 4
+    },
+    {
+      "id": "AIR_C-014",
+      "label": "AIR_C-014",
+      "zoneId": "AIR_C",
+      "seats": 4
+    },
+    {
+      "id": "AIR_C-015",
+      "label": "AIR_C-015",
+      "zoneId": "AIR_C",
+      "seats": 4
+    },
+    {
+      "id": "AIR_C-016",
+      "label": "AIR_C-016",
+      "zoneId": "AIR_C",
+      "seats": 4
+    },
+    {
+      "id": "AIR_D-001",
+      "label": "AIR_D-001",
+      "zoneId": "AIR_D",
+      "seats": 4
+    },
+    {
+      "id": "AIR_D-002",
+      "label": "AIR_D-002",
+      "zoneId": "AIR_D",
+      "seats": 4
+    },
+    {
+      "id": "AIR_D-003",
+      "label": "AIR_D-003",
+      "zoneId": "AIR_D",
+      "seats": 4
+    },
+    {
+      "id": "AIR_D-004",
+      "label": "AIR_D-004",
+      "zoneId": "AIR_D",
+      "seats": 4
+    },
+    {
+      "id": "AIR_D-005",
+      "label": "AIR_D-005",
+      "zoneId": "AIR_D",
+      "seats": 4
+    },
+    {
+      "id": "AIR_D-006",
+      "label": "AIR_D-006",
+      "zoneId": "AIR_D",
+      "seats": 4
+    },
+    {
+      "id": "AIR_D-007",
+      "label": "AIR_D-007",
+      "zoneId": "AIR_D",
+      "seats": 4
+    },
+    {
+      "id": "AIR_D-008",
+      "label": "AIR_D-008",
+      "zoneId": "AIR_D",
+      "seats": 4
+    },
+    {
+      "id": "AIR_D-009",
+      "label": "AIR_D-009",
+      "zoneId": "AIR_D",
+      "seats": 4
+    },
+    {
+      "id": "AIR_D-010",
+      "label": "AIR_D-010",
+      "zoneId": "AIR_D",
+      "seats": 4
+    },
+    {
+      "id": "AIR_D-011",
+      "label": "AIR_D-011",
+      "zoneId": "AIR_D",
+      "seats": 4
+    },
+    {
+      "id": "AIR_D-012",
+      "label": "AIR_D-012",
+      "zoneId": "AIR_D",
+      "seats": 4
+    },
+    {
+      "id": "AIR_D-013",
+      "label": "AIR_D-013",
+      "zoneId": "AIR_D",
+      "seats": 4
+    },
+    {
+      "id": "AIR_D-014",
+      "label": "AIR_D-014",
+      "zoneId": "AIR_D",
+      "seats": 4
+    },
+    {
+      "id": "AIR_D-015",
+      "label": "AIR_D-015",
+      "zoneId": "AIR_D",
+      "seats": 4
+    },
+    {
+      "id": "AIR_D-016",
+      "label": "AIR_D-016",
+      "zoneId": "AIR_D",
+      "seats": 4
+    },
+    {
+      "id": "AIR_D-017",
+      "label": "AIR_D-017",
+      "zoneId": "AIR_D",
+      "seats": 4
+    },
+    {
+      "id": "AIR_D-018",
+      "label": "AIR_D-018",
+      "zoneId": "AIR_D",
+      "seats": 4
+    },
+    {
+      "id": "AIR_D-019",
+      "label": "AIR_D-019",
+      "zoneId": "AIR_D",
+      "seats": 4
+    },
+    {
+      "id": "AIR_D-020",
+      "label": "AIR_D-020",
+      "zoneId": "AIR_D",
+      "seats": 4
+    },
+    {
+      "id": "AIR_D-021",
+      "label": "AIR_D-021",
+      "zoneId": "AIR_D",
+      "seats": 4
+    },
+    {
+      "id": "AIR_D-022",
+      "label": "AIR_D-022",
+      "zoneId": "AIR_D",
+      "seats": 4
+    },
+    {
+      "id": "AIR_D-023",
+      "label": "AIR_D-023",
+      "zoneId": "AIR_D",
+      "seats": 4
+    },
+    {
+      "id": "AIR_D-024",
+      "label": "AIR_D-024",
+      "zoneId": "AIR_D",
+      "seats": 4
+    },
+    {
+      "id": "AIR_D-025",
+      "label": "AIR_D-025",
+      "zoneId": "AIR_D",
+      "seats": 4
+    },
+    {
+      "id": "AIR_D-026",
+      "label": "AIR_D-026",
+      "zoneId": "AIR_D",
+      "seats": 4
+    },
+    {
+      "id": "AIR_D-027",
+      "label": "AIR_D-027",
+      "zoneId": "AIR_D",
+      "seats": 4
+    },
+    {
+      "id": "AIR_D-028",
+      "label": "AIR_D-028",
+      "zoneId": "AIR_D",
+      "seats": 4
+    },
+    {
+      "id": "GF-001",
+      "label": "GF-001",
+      "zoneId": "GF",
+      "seats": 0
+    },
+    {
+      "id": "GF-002",
+      "label": "GF-002",
+      "zoneId": "GF",
+      "seats": 0
+    },
+    {
+      "id": "GF-003",
+      "label": "GF-003",
+      "zoneId": "GF",
+      "seats": 0
+    },
+    {
+      "id": "GF-004",
+      "label": "GF-004",
+      "zoneId": "GF",
+      "seats": 0
+    },
+    {
+      "id": "GF-005",
+      "label": "GF-005",
+      "zoneId": "GF",
+      "seats": 0
+    },
+    {
+      "id": "GF-006",
+      "label": "GF-006",
+      "zoneId": "GF",
+      "seats": 0
+    },
+    {
+      "id": "GF-007",
+      "label": "GF-007",
+      "zoneId": "GF",
+      "seats": 0
+    },
+    {
+      "id": "GF-008",
+      "label": "GF-008",
+      "zoneId": "GF",
+      "seats": 0
+    },
+    {
+      "id": "GF-009",
+      "label": "GF-009",
+      "zoneId": "GF",
+      "seats": 0
+    },
+    {
+      "id": "GF-010",
+      "label": "GF-010",
+      "zoneId": "GF",
+      "seats": 0
+    },
+    {
+      "id": "GF-011",
+      "label": "GF-011",
+      "zoneId": "GF",
+      "seats": 0
+    },
+    {
+      "id": "GF-012",
+      "label": "GF-012",
+      "zoneId": "GF",
+      "seats": 0
+    },
+    {
+      "id": "GF-013",
+      "label": "GF-013",
+      "zoneId": "GF",
+      "seats": 0
+    },
+    {
+      "id": "GF-014",
+      "label": "GF-014",
+      "zoneId": "GF",
+      "seats": 0
+    },
+    {
+      "id": "GF-015",
+      "label": "GF-015",
+      "zoneId": "GF",
+      "seats": 0
+    },
+    {
+      "id": "GF-016",
+      "label": "GF-016",
+      "zoneId": "GF",
+      "seats": 0
+    },
+    {
+      "id": "GF-017",
+      "label": "GF-017",
+      "zoneId": "GF",
+      "seats": 0
+    },
+    {
+      "id": "GF-018",
+      "label": "GF-018",
+      "zoneId": "GF",
+      "seats": 0
+    },
+    {
+      "id": "GF-019",
+      "label": "GF-019",
+      "zoneId": "GF",
+      "seats": 0
+    },
+    {
+      "id": "GF-020",
+      "label": "GF-020",
+      "zoneId": "GF",
+      "seats": 0
+    },
+    {
+      "id": "GF-021",
+      "label": "GF-021",
+      "zoneId": "GF",
+      "seats": 0
+    },
+    {
+      "id": "GF-022",
+      "label": "GF-022",
+      "zoneId": "GF",
+      "seats": 0
+    },
+    {
+      "id": "GF-023",
+      "label": "GF-023",
+      "zoneId": "GF",
+      "seats": 0
+    },
+    {
+      "id": "GF-024",
+      "label": "GF-024",
+      "zoneId": "GF",
+      "seats": 0
+    },
+    {
+      "id": "GF-025",
+      "label": "GF-025",
+      "zoneId": "GF",
+      "seats": 0
+    },
+    {
+      "id": "GF-026",
+      "label": "GF-026",
+      "zoneId": "GF",
+      "seats": 0
+    },
+    {
+      "id": "GF-027",
+      "label": "GF-027",
+      "zoneId": "GF",
+      "seats": 0
+    },
+    {
+      "id": "GF-028",
+      "label": "GF-028",
+      "zoneId": "GF",
+      "seats": 0
+    },
+    {
+      "id": "GF-029",
+      "label": "GF-029",
+      "zoneId": "GF",
+      "seats": 0
+    },
+    {
+      "id": "GF-030",
+      "label": "GF-030",
+      "zoneId": "GF",
+      "seats": 0
+    },
+    {
+      "id": "LM-001",
+      "label": "LM-001",
+      "zoneId": "LM",
+      "seats": 0
+    },
+    {
+      "id": "LM-002",
+      "label": "LM-002",
+      "zoneId": "LM",
+      "seats": 0
+    },
+    {
+      "id": "LM-003",
+      "label": "LM-003",
+      "zoneId": "LM",
+      "seats": 0
+    },
+    {
+      "id": "LM-004",
+      "label": "LM-004",
+      "zoneId": "LM",
+      "seats": 0
+    },
+    {
+      "id": "LM-005",
+      "label": "LM-005",
+      "zoneId": "LM",
+      "seats": 0
+    },
+    {
+      "id": "LM-006",
+      "label": "LM-006",
+      "zoneId": "LM",
+      "seats": 0
+    },
+    {
+      "id": "LM-007",
+      "label": "LM-007",
+      "zoneId": "LM",
+      "seats": 0
+    },
+    {
+      "id": "LM-008",
+      "label": "LM-008",
+      "zoneId": "LM",
+      "seats": 0
+    },
+    {
+      "id": "LM-009",
+      "label": "LM-009",
+      "zoneId": "LM",
+      "seats": 0
+    },
+    {
+      "id": "LM-010",
+      "label": "LM-010",
+      "zoneId": "LM",
+      "seats": 0
+    },
+    {
+      "id": "LM-011",
+      "label": "LM-011",
+      "zoneId": "LM",
+      "seats": 0
+    },
+    {
+      "id": "LM-012",
+      "label": "LM-012",
+      "zoneId": "LM",
+      "seats": 0
+    },
+    {
+      "id": "LM-013",
+      "label": "LM-013",
+      "zoneId": "LM",
+      "seats": 0
+    },
+    {
+      "id": "LM-014",
+      "label": "LM-014",
+      "zoneId": "LM",
+      "seats": 0
+    },
+    {
+      "id": "LM-015",
+      "label": "LM-015",
+      "zoneId": "LM",
+      "seats": 0
+    },
+    {
+      "id": "LM-016",
+      "label": "LM-016",
+      "zoneId": "LM",
+      "seats": 0
+    },
+    {
+      "id": "LM-017",
+      "label": "LM-017",
+      "zoneId": "LM",
+      "seats": 0
+    },
+    {
+      "id": "LM-018",
+      "label": "LM-018",
+      "zoneId": "LM",
+      "seats": 0
+    },
+    {
+      "id": "LM-019",
+      "label": "LM-019",
+      "zoneId": "LM",
+      "seats": 0
+    },
+    {
+      "id": "LM-020",
+      "label": "LM-020",
+      "zoneId": "LM",
+      "seats": 0
+    },
+    {
+      "id": "LM-021",
+      "label": "LM-021",
+      "zoneId": "LM",
+      "seats": 0
+    },
+    {
+      "id": "LM-022",
+      "label": "LM-022",
+      "zoneId": "LM",
+      "seats": 0
+    },
+    {
+      "id": "LM-023",
+      "label": "LM-023",
+      "zoneId": "LM",
+      "seats": 0
+    },
+    {
+      "id": "LM-024",
+      "label": "LM-024",
+      "zoneId": "LM",
+      "seats": 0
+    },
+    {
+      "id": "LM-025",
+      "label": "LM-025",
+      "zoneId": "LM",
+      "seats": 0
+    },
+    {
+      "id": "LM-026",
+      "label": "LM-026",
+      "zoneId": "LM",
+      "seats": 0
+    },
+    {
+      "id": "LM-027",
+      "label": "LM-027",
+      "zoneId": "LM",
+      "seats": 0
+    },
+    {
+      "id": "LM-028",
+      "label": "LM-028",
+      "zoneId": "LM",
+      "seats": 0
+    },
+    {
+      "id": "LM-029",
+      "label": "LM-029",
+      "zoneId": "LM",
+      "seats": 0
+    },
+    {
+      "id": "LM-030",
+      "label": "LM-030",
+      "zoneId": "LM",
+      "seats": 0
+    },
+    {
+      "id": "RBH-001",
+      "label": "RBH-001",
+      "zoneId": "RBH",
+      "seats": 0
+    },
+    {
+      "id": "RBH-002",
+      "label": "RBH-002",
+      "zoneId": "RBH",
+      "seats": 0
+    },
+    {
+      "id": "RBH-003",
+      "label": "RBH-003",
+      "zoneId": "RBH",
+      "seats": 0
+    },
+    {
+      "id": "RBH-004",
+      "label": "RBH-004",
+      "zoneId": "RBH",
+      "seats": 0
+    },
+    {
+      "id": "RBH-005",
+      "label": "RBH-005",
+      "zoneId": "RBH",
+      "seats": 0
+    },
+    {
+      "id": "RBH-006",
+      "label": "RBH-006",
+      "zoneId": "RBH",
+      "seats": 0
+    },
+    {
+      "id": "RBH-007",
+      "label": "RBH-007",
+      "zoneId": "RBH",
+      "seats": 0
+    },
+    {
+      "id": "RBH-008",
+      "label": "RBH-008",
+      "zoneId": "RBH",
+      "seats": 0
+    },
+    {
+      "id": "RBH-009",
+      "label": "RBH-009",
+      "zoneId": "RBH",
+      "seats": 0
+    },
+    {
+      "id": "RBH-010",
+      "label": "RBH-010",
+      "zoneId": "RBH",
+      "seats": 0
+    },
+    {
+      "id": "RBH-011",
+      "label": "RBH-011",
+      "zoneId": "RBH",
+      "seats": 0
+    },
+    {
+      "id": "RBH-012",
+      "label": "RBH-012",
+      "zoneId": "RBH",
+      "seats": 0
+    },
+    {
+      "id": "RBH-013",
+      "label": "RBH-013",
+      "zoneId": "RBH",
+      "seats": 0
+    },
+    {
+      "id": "RBH-014",
+      "label": "RBH-014",
+      "zoneId": "RBH",
+      "seats": 0
+    },
+    {
+      "id": "RBH-015",
+      "label": "RBH-015",
+      "zoneId": "RBH",
+      "seats": 0
+    },
+    {
+      "id": "RBH-016",
+      "label": "RBH-016",
+      "zoneId": "RBH",
+      "seats": 0
+    },
+    {
+      "id": "RBH-017",
+      "label": "RBH-017",
+      "zoneId": "RBH",
+      "seats": 0
+    },
+    {
+      "id": "RBH-018",
+      "label": "RBH-018",
+      "zoneId": "RBH",
+      "seats": 0
+    },
+    {
+      "id": "RBH-019",
+      "label": "RBH-019",
+      "zoneId": "RBH",
+      "seats": 0
+    },
+    {
+      "id": "RBH-020",
+      "label": "RBH-020",
+      "zoneId": "RBH",
+      "seats": 0
+    },
+    {
+      "id": "RBH-021",
+      "label": "RBH-021",
+      "zoneId": "RBH",
+      "seats": 0
+    },
+    {
+      "id": "RBH-022",
+      "label": "RBH-022",
+      "zoneId": "RBH",
+      "seats": 0
+    },
+    {
+      "id": "RBH-023",
+      "label": "RBH-023",
+      "zoneId": "RBH",
+      "seats": 0
+    },
+    {
+      "id": "RBH-024",
+      "label": "RBH-024",
+      "zoneId": "RBH",
+      "seats": 0
+    },
+    {
+      "id": "RBH-025",
+      "label": "RBH-025",
+      "zoneId": "RBH",
+      "seats": 0
+    },
+    {
+      "id": "RBH-026",
+      "label": "RBH-026",
+      "zoneId": "RBH",
+      "seats": 0
+    },
+    {
+      "id": "RBH-027",
+      "label": "RBH-027",
+      "zoneId": "RBH",
+      "seats": 0
+    },
+    {
+      "id": "RBH-028",
+      "label": "RBH-028",
+      "zoneId": "RBH",
+      "seats": 0
+    },
+    {
+      "id": "RBH-029",
+      "label": "RBH-029",
+      "zoneId": "RBH",
+      "seats": 0
+    },
+    {
+      "id": "RBH-030",
+      "label": "RBH-030",
+      "zoneId": "RBH",
+      "seats": 0
+    },
+    {
+      "id": "SP-001",
+      "label": "SP-001",
+      "zoneId": "SP",
+      "seats": 0
+    },
+    {
+      "id": "SP-002",
+      "label": "SP-002",
+      "zoneId": "SP",
+      "seats": 0
+    },
+    {
+      "id": "SP-003",
+      "label": "SP-003",
+      "zoneId": "SP",
+      "seats": 0
+    },
+    {
+      "id": "SP-004",
+      "label": "SP-004",
+      "zoneId": "SP",
+      "seats": 0
+    },
+    {
+      "id": "SP-005",
+      "label": "SP-005",
+      "zoneId": "SP",
+      "seats": 0
+    },
+    {
+      "id": "SP-006",
+      "label": "SP-006",
+      "zoneId": "SP",
+      "seats": 0
+    },
+    {
+      "id": "SP-007",
+      "label": "SP-007",
+      "zoneId": "SP",
+      "seats": 0
+    },
+    {
+      "id": "SP-008",
+      "label": "SP-008",
+      "zoneId": "SP",
+      "seats": 0
+    },
+    {
+      "id": "SP-009",
+      "label": "SP-009",
+      "zoneId": "SP",
+      "seats": 0
+    },
+    {
+      "id": "SP-010",
+      "label": "SP-010",
+      "zoneId": "SP",
+      "seats": 0
+    },
+    {
+      "id": "SP-011",
+      "label": "SP-011",
+      "zoneId": "SP",
+      "seats": 0
+    },
+    {
+      "id": "SP-012",
+      "label": "SP-012",
+      "zoneId": "SP",
+      "seats": 0
+    },
+    {
+      "id": "SP-013",
+      "label": "SP-013",
+      "zoneId": "SP",
+      "seats": 0
+    },
+    {
+      "id": "SP-014",
+      "label": "SP-014",
+      "zoneId": "SP",
+      "seats": 0
+    },
+    {
+      "id": "SP-015",
+      "label": "SP-015",
+      "zoneId": "SP",
+      "seats": 0
+    },
+    {
+      "id": "SP-016",
+      "label": "SP-016",
+      "zoneId": "SP",
+      "seats": 0
+    },
+    {
+      "id": "SP-017",
+      "label": "SP-017",
+      "zoneId": "SP",
+      "seats": 0
+    },
+    {
+      "id": "SP-018",
+      "label": "SP-018",
+      "zoneId": "SP",
+      "seats": 0
+    },
+    {
+      "id": "SP-019",
+      "label": "SP-019",
+      "zoneId": "SP",
+      "seats": 0
+    },
+    {
+      "id": "SP-020",
+      "label": "SP-020",
+      "zoneId": "SP",
+      "seats": 0
+    },
+    {
+      "id": "SP-021",
+      "label": "SP-021",
+      "zoneId": "SP",
+      "seats": 0
+    },
+    {
+      "id": "SP-022",
+      "label": "SP-022",
+      "zoneId": "SP",
+      "seats": 0
+    },
+    {
+      "id": "SP-023",
+      "label": "SP-023",
+      "zoneId": "SP",
+      "seats": 0
+    },
+    {
+      "id": "SP-024",
+      "label": "SP-024",
+      "zoneId": "SP",
+      "seats": 0
+    },
+    {
+      "id": "SP-025",
+      "label": "SP-025",
+      "zoneId": "SP",
+      "seats": 0
+    },
+    {
+      "id": "SP-026",
+      "label": "SP-026",
+      "zoneId": "SP",
+      "seats": 0
+    },
+    {
+      "id": "SP-027",
+      "label": "SP-027",
+      "zoneId": "SP",
+      "seats": 0
+    },
+    {
+      "id": "SP-028",
+      "label": "SP-028",
+      "zoneId": "SP",
+      "seats": 0
+    },
+    {
+      "id": "SP-029",
+      "label": "SP-029",
+      "zoneId": "SP",
+      "seats": 0
+    },
+    {
+      "id": "SP-030",
+      "label": "SP-030",
+      "zoneId": "SP",
+      "seats": 0
+    },
+    {
+      "id": "VIP1",
+      "label": "VIP1",
+      "zoneId": "VIP1",
+      "seats": 6
+    },
+    {
+      "id": "VIP2",
+      "label": "VIP2",
+      "zoneId": "VIP2",
+      "seats": 12
+    },
+    {
+      "id": "VIP3",
+      "label": "VIP3",
+      "zoneId": "VIP3",
+      "seats": 20
+    },
+    {
+      "id": "VIP4",
+      "label": "VIP4",
+      "zoneId": "VIP4",
+      "seats": 13
+    },
+    {
+      "id": "OUT-101",
+      "label": "OUT-101",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-102",
+      "label": "OUT-102",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-103",
+      "label": "OUT-103",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-104",
+      "label": "OUT-104",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-105",
+      "label": "OUT-105",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-106",
+      "label": "OUT-106",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-107",
+      "label": "OUT-107",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-108",
+      "label": "OUT-108",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-109",
+      "label": "OUT-109",
+      "zoneId": "OUT",
+      "seats": 4
+    },
+    {
+      "id": "OUT-110",
+      "label": "OUT-110",
+      "zoneId": "OUT",
+      "seats": 4
+    }
+  ],
+  "updatedAt": 1768511626779
+}

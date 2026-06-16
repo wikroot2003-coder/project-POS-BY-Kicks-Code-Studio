@@ -1,0 +1,41 @@
+{
+  "members": [
+    {
+      "id": "staff-1769439945139-mlpj5d5s2",
+      "name": "ww",
+      "nickname": "ww",
+      "role": "SUPERVISOR",
+      "team": "ww",
+      "status": "active",
+      "phone": "080-123-4567",
+      "email": "wavewave1916@gmail.com",
+      "pin": "1234",
+      "avatar": "",
+      "hireDate": "2026-01-26",
+      "emergencyContact": null,
+      "customPermissions": [],
+      "lastSeenMinutes": 0,
+      "createdAt": 1769439945139,
+      "updatedAt": 1769439945139
+    },
+    {
+      "id": "staff-1781152536742-nx9fjyby7",
+      "name": "ไำพะัีรนย",
+      "nickname": "zxcvbnm",
+      "role": "OWNER",
+      "team": "",
+      "status": "active",
+      "phone": "",
+      "email": "",
+      "pin": "1236",
+      "avatar": "",
+      "hireDate": "2026-06-11",
+      "emergencyContact": null,
+      "customPermissions": [],
+      "lastSeenMinutes": 0,
+      "createdAt": 1781152536742,
+      "updatedAt": 1781152536742
+    }
+  ],
+  "updatedAt": 1781152536747
+}

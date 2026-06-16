@@ -1,0 +1,32 @@
+{
+  "categories": [
+    "ผัด",
+    "ทอด",
+    "อบ/นึ่ง"
+  ],
+  "items": [
+    {
+      "id": "menu_bj456i7a_mjxiwkmo",
+      "name": "ข้าวผัดปู",
+      "priceInclVat": 199,
+      "category": "ทอด",
+      "printerIds": [
+        "printer-kitchen"
+      ],
+      "desc": "",
+      "image": "🍽️",
+      "stockTracking": true,
+      "stock": 88,
+      "lowStock": 5,
+      "soldOut": false,
+      "modifiers": [
+        {
+          "id": "mod_ijfutrw9_mkbisav9",
+          "name": "แแแแแ",
+          "options": []
+        }
+      ]
+    }
+  ],
+  "updatedAt": 1781152651161
+}

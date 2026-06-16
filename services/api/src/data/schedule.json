@@ -1,0 +1,12 @@
+{
+  "plan": {
+    "จ": { "open": ["staff-002", "staff-003"], "mid": ["staff-001", "staff-005"], "close": ["staff-003"] },
+    "อ": { "open": ["staff-002"], "mid": ["staff-001", "staff-003"], "close": ["staff-005"] },
+    "พ": { "open": ["staff-002", "staff-003"], "mid": ["staff-001"], "close": ["staff-005", "staff-003"] },
+    "พฤ": { "open": ["staff-002"], "mid": ["staff-001", "staff-003"], "close": ["staff-005"] },
+    "ศ": { "open": ["staff-002", "staff-003"], "mid": ["staff-001"], "close": ["staff-005", "staff-003"] },
+    "ส": { "open": ["staff-002"], "mid": ["staff-001", "staff-005"], "close": ["staff-003"] },
+    "อา": { "open": ["staff-002"], "mid": ["staff-001"], "close": ["staff-005"] }
+  },
+  "updatedAt": 0
+}

@@ -1,0 +1,15 @@
+{
+  "mode": "auto",
+  "manual": {
+    "staff-001": 2,
+    "staff-002": 2,
+    "staff-003": 2,
+    "staff-004": 2,
+    "staff-005": 2,
+    "staff-006": 2
+  },
+  "minPerWeek": 1,
+  "maxPerWeek": 3,
+  "allowDoubleShift": false,
+  "updatedAt": 0
+}

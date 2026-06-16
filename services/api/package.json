@@ -1,0 +1,11 @@
+{
+  "name": "@pos/api",
+  "private": true,
+  "version": "0.0.1",
+  "type": "module",
+  "scripts": {
+    "dev": "node src/index.js",
+    "lint": "echo api:lint",
+    "typecheck": "echo api:typecheck"
+  }
+}

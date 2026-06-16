@@ -1,0 +1,874 @@
+{
+  "kots": [
+    {
+      "id": "kot_rwutku1n_mq90bl8t",
+      "tableId": "OUT-001",
+      "zone": "OUT",
+      "printerId": "printer-kitchen",
+      "createdAt": 1781152687181,
+      "type": "FOLLOW_UP",
+      "seq": 2,
+      "lines": [
+        {
+          "name": "ข้าวผัดปู",
+          "qty": 1,
+          "modifiers": [],
+          "note": ""
+        }
+      ]
+    },
+    {
+      "id": "kot_c69b7x9x_mq90bl8t",
+      "tableId": "OUT-001",
+      "zone": "OUT",
+      "printerId": "printer-kitchen",
+      "createdAt": 1781152687180,
+      "type": "FOLLOW_UP",
+      "seq": 2,
+      "lines": [
+        {
+          "name": "ข้าวผัดปู",
+          "qty": 1,
+          "modifiers": [],
+          "note": ""
+        }
+      ]
+    },
+    {
+      "id": "kot_minz10ra_mq90atg1",
+      "tableId": "OUT-001",
+      "zone": "OUT",
+      "printerId": "printer-kitchen",
+      "createdAt": 1781152651153,
+      "type": "NEW",
+      "seq": 1,
+      "lines": [
+        {
+          "name": "ข้าวผัดปู",
+          "qty": 1,
+          "modifiers": [],
+          "note": ""
+        }
+      ]
+    },
+    {
+      "id": "kot_ueenxrcl_mq90atg0",
+      "tableId": "OUT-001",
+      "zone": "OUT",
+      "printerId": "printer-kitchen",
+      "createdAt": 1781152651152,
+      "type": "NEW",
+      "seq": 1,
+      "lines": [
+        {
+          "name": "ข้าวผัดปู",
+          "qty": 1,
+          "modifiers": [],
+          "note": ""
+        }
+      ]
+    },
+    {
+      "id": "kot_1pqbmfh0_mkbipnta",
+      "tableId": "VIP4",
+      "zone": "VIP4",
+      "createdAt": 1768243815118,
+      "type": "NEW",
+      "seq": 1,
+      "lines": [
+        {
+          "name": "ข้าวผัดปู",
+          "qty": 1,
+          "modifiers": [
+            "ไม่เผ็ด"
+          ],
+          "note": ""
+        }
+      ],
+      "printerId": "printer-kitchen"
+    },
+    {
+      "id": "kot_a121wf0d_mkbipnt9",
+      "tableId": "VIP4",
+      "zone": "VIP4",
+      "createdAt": 1768243815117,
+      "type": "NEW",
+      "seq": 1,
+      "lines": [
+        {
+          "name": "ข้าวผัดปู",
+          "qty": 1,
+          "modifiers": [
+            "ไม่เผ็ด"
+          ],
+          "note": ""
+        }
+      ],
+      "printerId": "printer-kitchen"
+    },
+    {
+      "id": "kot_6c1izg44_mkbig2xi",
+      "tableId": "OUT-001",
+      "zone": "OUT",
+      "createdAt": 1768243368150,
+      "type": "NEW",
+      "seq": 1,
+      "lines": [
+        {
+          "name": "ข้าวผัดปู",
+          "qty": 1,
+          "modifiers": [],
+          "note": ""
+        }
+      ],
+      "printerId": "printer-kitchen"
+    },
+    {
+      "id": "kot_8qmkl1tf_mkbig2xh",
+      "tableId": "OUT-001",
+      "zone": "OUT",
+      "createdAt": 1768243368149,
+      "type": "NEW",
+      "seq": 1,
+      "lines": [
+        {
+          "name": "ข้าวผัดปู",
+          "qty": 1,
+          "modifiers": [],
+          "note": ""
+        }
+      ],
+      "printerId": "printer-kitchen"
+    },
+    {
+      "id": "kot_gyi405ri_mkbiehb9",
+      "tableId": "AIR_A-001",
+      "zone": "AIR_A",
+      "createdAt": 1768243293477,
+      "type": "NEW",
+      "seq": 1,
+      "lines": [
+        {
+          "name": "ข้าวผัดปู",
+          "qty": 1,
+          "modifiers": [],
+          "note": ""
+        }
+      ],
+      "printerId": "printer-kitchen"
+    },
+    {
+      "id": "kot_d5gnlctj_mkbiehb9",
+      "tableId": "AIR_A-001",
+      "zone": "AIR_A",
+      "createdAt": 1768243293477,
+      "type": "NEW",
+      "seq": 1,
+      "lines": [
+        {
+          "name": "ข้าวผัดปู",
+          "qty": 1,
+          "modifiers": [],
+          "note": ""
+        }
+      ],
+      "printerId": "printer-kitchen"
+    },
+    {
+      "id": "kot_ksxsvwc7_mkbidjjo",
+      "tableId": "OUT-001",
+      "zone": "OUT",
+      "createdAt": 1768243249716,
+      "type": "NEW",
+      "seq": 1,
+      "lines": [
+        {
+          "name": "ข้าวผัดปู",
+          "qty": 1,
+          "modifiers": [
+            "ไม่ใส่ผงชูรส"
+          ],
+          "note": ""
+        }
+      ],
+      "printerId": "printer-kitchen"
+    },
+    {
+      "id": "kot_x3hkc8wi_mkbidjji",
+      "tableId": "OUT-001",
+      "zone": "OUT",
+      "createdAt": 1768243249710,
+      "type": "NEW",
+      "seq": 1,
+      "lines": [
+        {
+          "name": "ข้าวผัดปู",
+          "qty": 1,
+          "modifiers": [
+            "ไม่ใส่ผงชูรส"
+          ],
+          "note": ""
+        }
+      ],
+      "printerId": "printer-kitchen"
+    },
+    {
+      "id": "kot_oc0s9yon_mkbidjjh",
+      "tableId": "OUT-001",
+      "zone": "OUT",
+      "createdAt": 1768243249709,
+      "type": "NEW",
+      "seq": 1,
+      "lines": [
+        {
+          "name": "ข้าวผัดปู",
+          "qty": 1,
+          "modifiers": [
+            "ไม่ใส่ผงชูรส"
+          ],
+          "note": ""
+        }
+      ],
+      "printerId": "printer-kitchen"
+    },
+    {
+      "id": "kot_a8l8go30_mkbf9qp4",
+      "tableId": "OUT-001",
+      "zone": "OUT",
+      "createdAt": 1768238033512,
+      "type": "NEW",
+      "seq": 1,
+      "lines": [
+        {
+          "name": "ข้าวผัดปู",
+          "qty": 1,
+          "modifiers": [],
+          "note": ""
+        }
+      ],
+      "printerId": "printer-kitchen"
+    },
+    {
+      "id": "kot_82szmmx0_mkbf9qp3",
+      "tableId": "OUT-001",
+      "zone": "OUT",
+      "createdAt": 1768238033511,
+      "type": "NEW",
+      "seq": 1,
+      "lines": [
+        {
+          "name": "ข้าวผัดปู",
+          "qty": 1,
+          "modifiers": [],
+          "note": ""
+        }
+      ],
+      "printerId": "printer-kitchen"
+    },
+    {
+      "id": "kot_0l52uo4s_mkbd81n4",
+      "tableId": "OUT-001",
+      "zone": "OUT",
+      "createdAt": 1768234595152,
+      "type": "NEW",
+      "seq": 1,
+      "lines": [
+        {
+          "name": "ข้าวผัดปู",
+          "qty": 1,
+          "modifiers": [
+            "เผ็ดน้อย"
+          ],
+          "note": ""
+        }
+      ],
+      "printerId": "printer-kitchen"
+    },
+    {
+      "id": "kot_ikn1zkvo_mkbd81n4",
+      "tableId": "OUT-001",
+      "zone": "OUT",
+      "createdAt": 1768234595152,
+      "type": "NEW",
+      "seq": 1,
+      "lines": [
+        {
+          "name": "ข้าวผัดปู",
+          "qty": 1,
+          "modifiers": [
+            "เผ็ดน้อย"
+          ],
+          "note": ""
+        }
+      ],
+      "printerId": "printer-kitchen"
+    },
+    {
+      "id": "kot_zvtj2vhx_mkbcp78x",
+      "tableId": "OUT-001",
+      "zone": "OUT",
+      "createdAt": 1768233715953,
+      "type": "NEW",
+      "seq": 1,
+      "lines": [
+        {
+          "name": "ข้าวผัดปู",
+          "qty": 1,
+          "modifiers": [],
+          "note": ""
+        },
+        {
+          "name": "ข้าวผัดปู",
+          "qty": 1,
+          "modifiers": [],
+          "note": ""
+        }
+      ],
+      "printerId": "printer-kitchen"
+    },
+    {
+      "id": "kot_so2uspjd_mkbcp78w",
+      "tableId": "OUT-001",
+      "zone": "OUT",
+      "createdAt": 1768233715952,
+      "type": "NEW",
+      "seq": 1,
+      "lines": [
+        {
+          "name": "ข้าวผัดปู",
+          "qty": 1,
+          "modifiers": [],
+          "note": ""
+        },
+        {
+          "name": "ข้าวผัดปู",
+          "qty": 1,
+          "modifiers": [],
+          "note": ""
+        }
+      ],
+      "printerId": "printer-kitchen"
+    },
+    {
+      "id": "kot_ulf0fxo7_mk4at8nk",
+      "tableId": "OUT-001",
+      "zone": "OUT",
+      "createdAt": 1767807281936,
+      "type": "NEW",
+      "seq": 1,
+      "lines": [
+        {
+          "name": "ข้าวผัดปู",
+          "qty": 1,
+          "modifiers": [],
+          "note": ""
+        }
+      ],
+      "printerId": "printer-kitchen"
+    },
+    {
+      "id": "kot_ccck8mmj_mk4at8nk",
+      "tableId": "OUT-001",
+      "zone": "OUT",
+      "createdAt": 1767807281935,
+      "type": "NEW",
+      "seq": 1,
+      "lines": [
+        {
+          "name": "ข้าวผัดปู",
+          "qty": 1,
+          "modifiers": [],
+          "note": ""
+        }
+      ],
+      "printerId": "printer-kitchen"
+    },
+    {
+      "id": "kot_uvddmpdy_mk48xd5l",
+      "tableId": "OUT-001",
+      "zone": "OUT",
+      "createdAt": 1767804115161,
+      "type": "NEW",
+      "seq": 1,
+      "lines": [
+        {
+          "name": "ข้าวผัดปู",
+          "qty": 1,
+          "modifiers": [],
+          "note": ""
+        }
+      ],
+      "printerId": "printer-kitchen"
+    },
+    {
+      "id": "kot_a0rqtxi9_mk48xd5k",
+      "tableId": "OUT-001",
+      "zone": "OUT",
+      "createdAt": 1767804115159,
+      "type": "NEW",
+      "seq": 1,
+      "lines": [
+        {
+          "name": "ข้าวผัดปู",
+          "qty": 1,
+          "modifiers": [],
+          "note": ""
+        }
+      ],
+      "printerId": "printer-kitchen"
+    },
+    {
+      "id": "kot_ovh8xjqe_mk48jrgr",
+      "tableId": "OUT-001",
+      "zone": "OUT",
+      "createdAt": 1767803480523,
+      "type": "NEW",
+      "seq": 1,
+      "lines": [
+        {
+          "name": "ข้าวผัดปู",
+          "qty": 1,
+          "modifiers": [],
+          "note": ""
+        }
+      ],
+      "printerId": "printer-kitchen"
+    },
+    {
+      "id": "kot_wq6rqsoa_mk48jrgm",
+      "tableId": "OUT-001",
+      "zone": "OUT",
+      "createdAt": 1767803480518,
+      "type": "NEW",
+      "seq": 1,
+      "lines": [
+        {
+          "name": "ข้าวผัดปู",
+          "qty": 1,
+          "modifiers": [],
+          "note": ""
+        }
+      ],
+      "printerId": "printer-kitchen"
+    },
+    {
+      "id": "kot_pb9bs6mt_mk48jrgl",
+      "tableId": "OUT-001",
+      "zone": "OUT",
+      "createdAt": 1767803480517,
+      "type": "NEW",
+      "seq": 1,
+      "lines": [
+        {
+          "name": "ข้าวผัดปู",
+          "qty": 1,
+          "modifiers": [],
+          "note": ""
+        }
+      ],
+      "printerId": "printer-kitchen"
+    },
+    {
+      "id": "kot_jlezfymq_mk3rh7ne",
+      "tableId": "OUT-001",
+      "zone": "OUT",
+      "createdAt": 1767774808058,
+      "type": "NEW",
+      "seq": 1,
+      "lines": [
+        {
+          "name": "ข้าวผัดปู",
+          "qty": 1,
+          "modifiers": [],
+          "note": ""
+        }
+      ],
+      "printerId": "printer-kitchen"
+    },
+    {
+      "id": "kot_lmcniqna_mk3rh7n6",
+      "tableId": "OUT-001",
+      "zone": "OUT",
+      "createdAt": 1767774808050,
+      "type": "NEW",
+      "seq": 1,
+      "lines": [
+        {
+          "name": "ข้าวผัดปู",
+          "qty": 1,
+          "modifiers": [],
+          "note": ""
+        }
+      ],
+      "printerId": "printer-kitchen"
+    },
+    {
+      "id": "kot_j3yh918t_mk3rh7n5",
+      "tableId": "OUT-001",
+      "zone": "OUT",
+      "createdAt": 1767774808048,
+      "type": "NEW",
+      "seq": 1,
+      "lines": [
+        {
+          "name": "ข้าวผัดปู",
+          "qty": 1,
+          "modifiers": [],
+          "note": ""
+        }
+      ],
+      "printerId": "printer-kitchen"
+    },
+    {
+      "id": "kot_x4eq9y8b_mjxjtpoc",
+      "tableId": "OUT-001",
+      "zone": "OUT",
+      "createdAt": 1767399157308,
+      "type": "NEW",
+      "seq": 1,
+      "lines": [
+        {
+          "name": "ข้าวผัดปู",
+          "qty": 3,
+          "modifiers": [],
+          "note": ""
+        }
+      ],
+      "printerId": "printer-kitchen"
+    },
+    {
+      "id": "kot_1db7nu5q_mjxjtpo8",
+      "tableId": "OUT-001",
+      "zone": "OUT",
+      "createdAt": 1767399157304,
+      "type": "NEW",
+      "seq": 1,
+      "lines": [
+        {
+          "name": "ข้าวผัดปู",
+          "qty": 3,
+          "modifiers": [],
+          "note": ""
+        }
+      ],
+      "printerId": "printer-kitchen"
+    },
+    {
+      "id": "kot_mgpodrir_mjxjtpo7",
+      "tableId": "OUT-001",
+      "zone": "OUT",
+      "createdAt": 1767399157303,
+      "type": "NEW",
+      "seq": 1,
+      "lines": [
+        {
+          "name": "ข้าวผัดปู",
+          "qty": 3,
+          "modifiers": [],
+          "note": ""
+        }
+      ],
+      "printerId": "printer-kitchen"
+    },
+    {
+      "id": "kot_01mpagwz_mjxjhuzg",
+      "tableId": "OUT-001",
+      "zone": "OUT",
+      "createdAt": 1767398604316,
+      "type": "NEW",
+      "seq": 1,
+      "lines": [
+        {
+          "name": "ข้าวผัดปู",
+          "qty": 8,
+          "modifiers": [],
+          "note": ""
+        }
+      ],
+      "printerId": "printer-kitchen"
+    },
+    {
+      "id": "kot_ivl4k0jf_mjxjhuzb",
+      "tableId": "OUT-001",
+      "zone": "OUT",
+      "createdAt": 1767398604311,
+      "type": "NEW",
+      "seq": 1,
+      "lines": [
+        {
+          "name": "ข้าวผัดปู",
+          "qty": 8,
+          "modifiers": [],
+          "note": ""
+        }
+      ],
+      "printerId": "printer-kitchen"
+    },
+    {
+      "id": "kot_2528rj9z_mjxjhuzb",
+      "tableId": "OUT-001",
+      "zone": "OUT",
+      "createdAt": 1767398604311,
+      "type": "NEW",
+      "seq": 1,
+      "lines": [
+        {
+          "name": "ข้าวผัดปู",
+          "qty": 8,
+          "modifiers": [],
+          "note": ""
+        }
+      ],
+      "printerId": "printer-kitchen"
+    },
+    {
+      "id": "kot_qn7k0r2z_mjxjgs1g",
+      "tableId": "OUT-001",
+      "zone": "OUT",
+      "createdAt": 1767398553844,
+      "type": "NEW",
+      "seq": 1,
+      "lines": [
+        {
+          "name": "ข้าวผัดปู",
+          "qty": 10,
+          "modifiers": [],
+          "note": ""
+        }
+      ],
+      "printerId": "printer-kitchen"
+    },
+    {
+      "id": "kot_92rsxntb_mjxjgs1c",
+      "tableId": "OUT-001",
+      "zone": "OUT",
+      "createdAt": 1767398553840,
+      "type": "NEW",
+      "seq": 1,
+      "lines": [
+        {
+          "name": "ข้าวผัดปู",
+          "qty": 10,
+          "modifiers": [],
+          "note": ""
+        }
+      ],
+      "printerId": "printer-kitchen"
+    },
+    {
+      "id": "kot_eqfyfl2v_mjxjgs1b",
+      "tableId": "OUT-001",
+      "zone": "OUT",
+      "createdAt": 1767398553839,
+      "type": "NEW",
+      "seq": 1,
+      "lines": [
+        {
+          "name": "ข้าวผัดปู",
+          "qty": 10,
+          "modifiers": [],
+          "note": ""
+        }
+      ],
+      "printerId": "printer-kitchen"
+    },
+    {
+      "id": "kot_wa0e2od0_mjxjebr0",
+      "tableId": "OUT-001",
+      "zone": "OUT",
+      "createdAt": 1767398439420,
+      "type": "NEW",
+      "seq": 1,
+      "lines": [
+        {
+          "name": "ข้าวผัดปู",
+          "qty": 1,
+          "modifiers": [],
+          "note": ""
+        }
+      ],
+      "printerId": "printer-kitchen"
+    },
+    {
+      "id": "kot_wggmhsec_mjxjebqw",
+      "tableId": "OUT-001",
+      "zone": "OUT",
+      "createdAt": 1767398439416,
+      "type": "NEW",
+      "seq": 1,
+      "lines": [
+        {
+          "name": "ข้าวผัดปู",
+          "qty": 1,
+          "modifiers": [],
+          "note": ""
+        }
+      ],
+      "printerId": "printer-kitchen"
+    },
+    {
+      "id": "kot_nb91qusa_mjxjebqv",
+      "tableId": "OUT-001",
+      "zone": "OUT",
+      "createdAt": 1767398439415,
+      "type": "NEW",
+      "seq": 1,
+      "lines": [
+        {
+          "name": "ข้าวผัดปู",
+          "qty": 1,
+          "modifiers": [],
+          "note": ""
+        }
+      ],
+      "printerId": "printer-kitchen"
+    },
+    {
+      "id": "kot_2dzcbvkf_mjxizwef",
+      "tableId": "OUT-001",
+      "zone": "OUT",
+      "createdAt": 1767397766343,
+      "type": "NEW",
+      "seq": 1,
+      "lines": [
+        {
+          "name": "ข้าวผัดปู",
+          "qty": 11,
+          "modifiers": [
+            "ไม่ใส่ผัก"
+          ],
+          "note": ""
+        }
+      ],
+      "printerId": "printer-kitchen"
+    },
+    {
+      "id": "kot_ettyd33t_mjxizwee",
+      "tableId": "OUT-001",
+      "zone": "OUT",
+      "createdAt": 1767397766342,
+      "type": "NEW",
+      "seq": 1,
+      "lines": [
+        {
+          "name": "ข้าวผัดปู",
+          "qty": 11,
+          "modifiers": [
+            "ไม่ใส่ผัก"
+          ],
+          "note": ""
+        }
+      ],
+      "printerId": "printer-kitchen"
+    },
+    {
+      "id": "kot_pdd6ptws_mjxiyt3n",
+      "tableId": "OUT-001",
+      "zone": "OUT",
+      "createdAt": 1767397715411,
+      "type": "NEW",
+      "seq": 1,
+      "lines": [
+        {
+          "name": "ข้าวผัดปู",
+          "qty": 10,
+          "modifiers": [
+            "ไม่เผ็ด"
+          ],
+          "note": ""
+        }
+      ],
+      "printerId": "printer-kitchen"
+    },
+    {
+      "id": "kot_uo80xxkk_mjxiyt3j",
+      "tableId": "OUT-001",
+      "zone": "OUT",
+      "createdAt": 1767397715407,
+      "type": "NEW",
+      "seq": 1,
+      "lines": [
+        {
+          "name": "ข้าวผัดปู",
+          "qty": 10,
+          "modifiers": [
+            "ไม่เผ็ด"
+          ],
+          "note": ""
+        }
+      ],
+      "printerId": "printer-kitchen"
+    },
+    {
+      "id": "kot_fu8wq1sw_mjxiyt3j",
+      "tableId": "OUT-001",
+      "zone": "OUT",
+      "createdAt": 1767397715407,
+      "type": "NEW",
+      "seq": 1,
+      "lines": [
+        {
+          "name": "ข้าวผัดปู",
+          "qty": 10,
+          "modifiers": [
+            "ไม่เผ็ด"
+          ],
+          "note": ""
+        }
+      ],
+      "printerId": "printer-kitchen"
+    },
+    {
+      "id": "kot_mvurpbon_mjxixfcc",
+      "tableId": "OUT-001",
+      "zone": "OUT",
+      "createdAt": 1767397650924,
+      "type": "NEW",
+      "seq": 1,
+      "lines": [
+        {
+          "name": "ข้าวผัดปู",
+          "qty": 19,
+          "modifiers": [],
+          "note": ""
+        }
+      ],
+      "printerId": "printer-kitchen"
+    },
+    {
+      "id": "kot_oyv3zr8r_mjxixfc8",
+      "tableId": "OUT-001",
+      "zone": "OUT",
+      "createdAt": 1767397650920,
+      "type": "NEW",
+      "seq": 1,
+      "lines": [
+        {
+          "name": "ข้าวผัดปู",
+          "qty": 19,
+          "modifiers": [],
+          "note": ""
+        }
+      ],
+      "printerId": "printer-kitchen"
+    },
+    {
+      "id": "kot_bevwvwiw_mjxixfc7",
+      "tableId": "OUT-001",
+      "zone": "OUT",
+      "createdAt": 1767397650919,
+      "type": "NEW",
+      "seq": 1,
+      "lines": [
+        {
+          "name": "ข้าวผัดปู",
+          "qty": 19,
+          "modifiers": [],
+          "note": ""
+        }
+      ],
+      "printerId": "printer-kitchen"
+    }
+  ],
+  "updatedAt": 1781152687188
+}
