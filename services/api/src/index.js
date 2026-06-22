@@ -4,6 +4,7 @@ import os from "node:os";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { URL, fileURLToPath } from "node:url";
+import { buildPrintBytes } from "./escpos.js";
 
 const PORT = Number(process.env.PORT || 4001);
 const DEFAULT_TTL_MS = Number(process.env.LOCK_TTL_MS || 120000);
@@ -23,6 +24,8 @@ const ATTENDANCE_PATH = join(DATA_DIR, "attendance.json");
 const PERMISSIONS_PATH = join(DATA_DIR, "permissions.json");
 const AUDIT_PATH = join(DATA_DIR, "audit.json");
 const PRINTER_PATH = join(DATA_DIR, "printers.json");
+const LEAVE_REQUEST_PATH = join(DATA_DIR, "leave_requests.json");
+const STOCK_PATH = join(DATA_DIR, "stock_movements.json");
 
 const locks = new Map();
 const tickets = new Map();
@@ -38,6 +41,8 @@ let attendanceStore = null;
 let permissionsStore = null;
 let auditStore = null;
 let printerStore = null;
+let leaveRequestStore = null;
+let stockStore = null;
 
 function now() {
   return Date.now();
@@ -551,6 +556,40 @@ function savePermissionsStore(next) {
   return permissionsStore;
 }
 
+function defaultLeaveRequestStore() {
+  return { requests: [], updatedAt: now() };
+}
+
+function loadLeaveRequestStore() {
+  if (leaveRequestStore) return leaveRequestStore;
+  if (!existsSync(LEAVE_REQUEST_PATH)) {
+    mkdirSync(DATA_DIR, { recursive: true });
+    leaveRequestStore = defaultLeaveRequestStore();
+    writeFileSync(LEAVE_REQUEST_PATH, JSON.stringify(leaveRequestStore, null, 2));
+    return leaveRequestStore;
+  }
+  try {
+    const raw = readFileSync(LEAVE_REQUEST_PATH, "utf8");
+    const data = JSON.parse(raw);
+    if (!data || !Array.isArray(data.requests)) {
+      throw new Error("invalid_store");
+    }
+    leaveRequestStore = { ...data, updatedAt: data.updatedAt ?? now() };
+    return leaveRequestStore;
+  } catch {
+    leaveRequestStore = defaultLeaveRequestStore();
+    writeFileSync(LEAVE_REQUEST_PATH, JSON.stringify(leaveRequestStore, null, 2));
+    return leaveRequestStore;
+  }
+}
+
+function saveLeaveRequestStore(next) {
+  leaveRequestStore = { ...next, updatedAt: now() };
+  mkdirSync(DATA_DIR, { recursive: true });
+  writeFileSync(LEAVE_REQUEST_PATH, JSON.stringify(leaveRequestStore, null, 2));
+  return leaveRequestStore;
+}
+
 function defaultAuditStore() {
   return { logs: [], updatedAt: now() };
 }
@@ -606,7 +645,14 @@ function loadPrinterStore() {
     if (!data || !Array.isArray(data.printers)) {
       throw new Error("invalid_store");
     }
-    printerStore = { ...data, updatedAt: data.updatedAt ?? now() };
+    const allowedTypes = ["kitchen", "cashier"];
+    const normalized = data.printers.map((p) => ({
+      ...p,
+      type: allowedTypes.includes(p?.type) ? p.type : "kitchen",
+      cols: Number.isFinite(Number(p?.cols)) && Number(p.cols) > 0 ? Number(p.cols) : 32,
+      port: Number(p?.port) || 9100
+    }));
+    printerStore = { ...data, printers: normalized, updatedAt: data.updatedAt ?? now() };
     return printerStore;
   } catch {
     printerStore = defaultPrinterStore();
@@ -620,6 +666,83 @@ function savePrinterStore(next) {
   mkdirSync(DATA_DIR, { recursive: true });
   writeFileSync(PRINTER_PATH, JSON.stringify(printerStore, null, 2));
   return printerStore;
+}
+
+function defaultStockStore() {
+  return { movements: [], updatedAt: now() };
+}
+
+function loadStockStore() {
+  if (stockStore) return stockStore;
+  if (!existsSync(STOCK_PATH)) {
+    mkdirSync(DATA_DIR, { recursive: true });
+    stockStore = defaultStockStore();
+    writeFileSync(STOCK_PATH, JSON.stringify(stockStore, null, 2));
+    return stockStore;
+  }
+  try {
+    const raw = readFileSync(STOCK_PATH, "utf8");
+    const data = JSON.parse(raw);
+    if (!data || !Array.isArray(data.movements)) throw new Error("invalid_store");
+    stockStore = { movements: data.movements, updatedAt: data.updatedAt ?? now() };
+    return stockStore;
+  } catch {
+    stockStore = defaultStockStore();
+    writeFileSync(STOCK_PATH, JSON.stringify(stockStore, null, 2));
+    return stockStore;
+  }
+}
+
+function saveStockStore(next) {
+  stockStore = { ...next, updatedAt: now() };
+  mkdirSync(DATA_DIR, { recursive: true });
+  writeFileSync(STOCK_PATH, JSON.stringify(stockStore, null, 2));
+  return stockStore;
+}
+
+function sendBytesOnce(printer, buf) {
+  return new Promise((resolve) => {
+    const socket = net.createConnection({ host: printer.ip, port: printer.port || 9100 });
+    const timeout = setTimeout(() => {
+      socket.destroy();
+      resolve({ ok: false, error: "timeout" });
+    }, 5000);
+    socket.on("connect", () => {
+      socket.write(buf, (err) => {
+        if (err) {
+          clearTimeout(timeout);
+          socket.destroy();
+          resolve({ ok: false, error: err.message || "write_failed" });
+          return;
+        }
+        // Give the printer ~150ms to drain before closing
+        setTimeout(() => {
+          clearTimeout(timeout);
+          socket.end();
+          resolve({ ok: true });
+        }, 150);
+      });
+    });
+    socket.on("error", (err) => {
+      clearTimeout(timeout);
+      socket.destroy();
+      resolve({ ok: false, error: err.message || "socket_error" });
+    });
+  });
+}
+
+async function sendBytesToPrinter(printer, buf) {
+  const attempts = 2;
+  let lastErr = "unknown";
+  for (let i = 0; i < attempts; i += 1) {
+    const r = await sendBytesOnce(printer, buf);
+    if (r.ok) return r;
+    lastErr = r.error || "unknown";
+    if (i < attempts - 1) {
+      await new Promise((res) => setTimeout(res, 400));
+    }
+  }
+  return { ok: false, error: lastErr };
 }
 
 function makeId(prefix = "") {
@@ -1245,16 +1368,29 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === "GET" && url.pathname === "/attendance") {
     const store = loadAttendanceStore();
-    const date = url.searchParams.get("date") || getToday();
+    const dateParam = url.searchParams.get("date");
+    const fromParam = url.searchParams.get("from");
+    const toParam = url.searchParams.get("to");
     const staffId = url.searchParams.get("staffId");
-    
-    let records = store.records.filter((r) => r.date === date);
+
+    let records;
+    let summaryDate;
+    if (fromParam || toParam) {
+      const from = fromParam || "0000-00-00";
+      const to = toParam || "9999-99-99";
+      records = store.records.filter((r) => r.date >= from && r.date <= to);
+      summaryDate = `${from}..${to}`;
+    } else {
+      const date = dateParam || getToday();
+      records = store.records.filter((r) => r.date === date);
+      summaryDate = date;
+    }
     if (staffId) {
       records = records.filter((r) => r.staffId === staffId);
     }
-    
+
     const summary = {
-      date,
+      date: summaryDate,
       onTime: records.filter((r) => r.status === "on_time").length,
       late: records.filter((r) => r.status === "late").length,
       absent: records.filter((r) => r.status === "absent").length,
@@ -1262,7 +1398,7 @@ const server = http.createServer(async (req, res) => {
       earlyLeave: records.filter((r) => r.status === "early_leave").length,
       total: records.length
     };
-    
+
     json(res, 200, { ok: true, records, summary });
     return;
   }
@@ -1374,11 +1510,11 @@ const server = http.createServer(async (req, res) => {
       const checkOutTime = now();
       const scheduledEndMinutes = parseTime(record.scheduledEnd || "23:59");
       const checkOutMinutes = new Date(checkOutTime).getHours() * 60 + new Date(checkOutTime).getMinutes();
-      
+
       let earlyLeaveMinutes = 0;
       let overtimeMinutes = 0;
       let status = record.status;
-      
+
       if (checkOutMinutes < scheduledEndMinutes - 15) {
         earlyLeaveMinutes = scheduledEndMinutes - checkOutMinutes;
         status = "early_leave";
@@ -1386,9 +1522,22 @@ const server = http.createServer(async (req, res) => {
         overtimeMinutes = checkOutMinutes - scheduledEndMinutes;
       }
 
+      const breaks = Array.isArray(record.breaks) ? record.breaks.map((b) => ({
+        ...b,
+        end: b.end || checkOutTime
+      })) : [];
+      const breakMs = breaks.reduce((sum, b) => sum + (b.end - b.start), 0);
+      const breakMinutes = Math.max(0, Math.round(breakMs / 60000));
+      const totalMs = checkOutTime - record.checkIn;
+      const totalMinutes = Math.max(0, Math.round(totalMs / 60000));
+      const netWorkMinutes = Math.max(0, totalMinutes - breakMinutes);
+
       const updated = {
         ...record,
         checkOut: checkOutTime,
+        breaks,
+        breakMinutes,
+        netWorkMinutes,
         status,
         earlyLeaveMinutes,
         overtimeMinutes,
@@ -1682,6 +1831,13 @@ const server = http.createServer(async (req, res) => {
         return;
       }
 
+      const allowedSalaryTypes = ["hourly", "daily", "monthly"];
+      const salaryType = allowedSalaryTypes.includes(member.salaryType) ? member.salaryType : undefined;
+      const numericOrUndef = (v) => {
+        const n = Number(v);
+        return Number.isFinite(n) && n >= 0 ? n : undefined;
+      };
+
       const record = {
         id,
         name,
@@ -1695,6 +1851,13 @@ const server = http.createServer(async (req, res) => {
         avatar: member.avatar || "",
         hireDate: member.hireDate || getToday(),
         emergencyContact: member.emergencyContact || null,
+        salaryType,
+        hourlyWage: numericOrUndef(member.hourlyWage),
+        dailyWage: numericOrUndef(member.dailyWage),
+        monthlySalary: numericOrUndef(member.monthlySalary),
+        leaveQuotaSick: numericOrUndef(member.leaveQuotaSick),
+        leaveQuotaPersonal: numericOrUndef(member.leaveQuotaPersonal),
+        leaveQuotaVacation: numericOrUndef(member.leaveQuotaVacation),
         customPermissions: member.customPermissions || [],
         lastSeenMinutes: 0,
         createdAt: existingIndex >= 0 ? store.members[existingIndex].createdAt : now(),
@@ -1793,11 +1956,17 @@ const server = http.createServer(async (req, res) => {
       const store = loadPrinterStore();
       const printers = store.printers.slice();
       const id = input.id || makeId("printer-");
+      const allowedTypes = ["kitchen", "cashier"];
+      const type = allowedTypes.includes(input.type) ? input.type : "kitchen";
+      const colsRaw = Number(input.cols);
+      const cols = Number.isFinite(colsRaw) && colsRaw > 0 ? Math.min(64, Math.max(24, Math.round(colsRaw))) : 32;
       const printer = {
         id,
         name: String(input.name).trim(),
         ip: String(input.ip || "").trim(),
-        port: Number(input.port) || 9100
+        port: Number(input.port) || 9100,
+        type,
+        cols
       };
       const index = printers.findIndex((p) => p.id === id);
       if (index >= 0) {
@@ -1824,6 +1993,308 @@ const server = http.createServer(async (req, res) => {
     store.printers.splice(index, 1);
     const next = savePrinterStore(store);
     json(res, 200, { ok: true, printers: next.printers });
+    return;
+  }
+
+  if (req.method === "POST" && url.pathname === "/print") {
+    try {
+      const body = await readJson(req);
+      const printerId = String(body?.printerId || "").trim();
+      const kind = String(body?.kind || "").trim();
+      const payload = body?.payload ?? {};
+      if (!printerId || !kind) {
+        json(res, 400, { ok: false, error: "missing_fields" });
+        return;
+      }
+
+      const store = loadPrinterStore();
+      const printer = store.printers.find((p) => p.id === printerId);
+      if (!printer) {
+        json(res, 404, { ok: false, error: "printer_not_found" });
+        return;
+      }
+      if (!printer.ip) {
+        json(res, 400, { ok: false, error: "printer_no_ip" });
+        return;
+      }
+
+      let bytes;
+      try {
+        bytes = buildPrintBytes(kind, payload, printer.cols || 32);
+      } catch (err) {
+        json(res, 400, { ok: false, error: err?.message || "encode_failed" });
+        return;
+      }
+
+      const result = await sendBytesToPrinter(printer, Buffer.from(bytes));
+      if (!result.ok) {
+        json(res, 502, { ok: false, error: result.error || "send_failed" });
+        return;
+      }
+      json(res, 200, { ok: true, bytes: bytes.length });
+    } catch {
+      json(res, 400, { ok: false, error: "invalid_json" });
+    }
+    return;
+  }
+
+  if (req.method === "GET" && url.pathname === "/stock/movements") {
+    const store = loadStockStore();
+    const from = url.searchParams.get("from");
+    const to = url.searchParams.get("to");
+    const menuId = url.searchParams.get("menuId");
+    const type = url.searchParams.get("type");
+    const limitParam = Number(url.searchParams.get("limit"));
+    const limit = Number.isFinite(limitParam) && limitParam > 0 ? Math.min(2000, Math.round(limitParam)) : 500;
+
+    let movements = store.movements;
+    if (from) {
+      const t = Date.parse(from);
+      if (!Number.isNaN(t)) movements = movements.filter((m) => m.performedAt >= t);
+    }
+    if (to) {
+      const t = Date.parse(to);
+      if (!Number.isNaN(t)) movements = movements.filter((m) => m.performedAt <= t);
+    }
+    if (menuId) movements = movements.filter((m) => m.menuId === menuId);
+    if (type) movements = movements.filter((m) => m.type === type);
+
+    movements = [...movements].sort((a, b) => b.performedAt - a.performedAt).slice(0, limit);
+    json(res, 200, { ok: true, movements });
+    return;
+  }
+
+  if (req.method === "POST" && url.pathname === "/stock/movement") {
+    try {
+      const body = await readJson(req);
+      const menuId = String(body?.menuId || "").trim();
+      const type = String(body?.type || "").trim();
+      const qtyRaw = Number(body?.qty);
+      const reason = String(body?.reason || "").trim();
+      const reference = String(body?.reference || "").trim();
+      const performedBy = String(body?.performedBy || "system").trim();
+      const unitCostRaw = Number(body?.unitCost);
+      const allowedTypes = ["receive", "waste", "count", "adjust", "sale", "transfer"];
+
+      if (!menuId || !allowedTypes.includes(type) || !Number.isFinite(qtyRaw)) {
+        json(res, 400, { ok: false, error: "missing_or_invalid_fields" });
+        return;
+      }
+
+      // For type=count, qtyRaw is the *new* physical count (absolute).
+      // For receive/waste/adjust/sale, qtyRaw is a delta (positive number; sign inferred from type).
+      const menu = loadMenuStore();
+      const items = menu.items.slice();
+      const idx = items.findIndex((it) => it.id === menuId);
+      if (idx < 0) {
+        json(res, 404, { ok: false, error: "menu_not_found" });
+        return;
+      }
+      const menuItem = items[idx];
+      const beforeStock = Number.isFinite(Number(menuItem.stock)) ? Number(menuItem.stock) : 0;
+      let signedQty;
+      let afterStock;
+      if (type === "count") {
+        afterStock = Math.max(0, Math.round(qtyRaw));
+        signedQty = afterStock - beforeStock;
+      } else if (type === "receive") {
+        signedQty = Math.abs(qtyRaw);
+        afterStock = beforeStock + signedQty;
+      } else if (type === "waste" || type === "sale" || type === "transfer") {
+        signedQty = -Math.abs(qtyRaw);
+        afterStock = Math.max(0, beforeStock + signedQty);
+      } else {
+        // adjust — can be either sign, take raw
+        signedQty = Math.round(qtyRaw);
+        afterStock = Math.max(0, beforeStock + signedQty);
+      }
+
+      const movement = {
+        id: makeId("stk-"),
+        menuId,
+        menuName: menuItem.name,
+        category: menuItem.category,
+        type,
+        qty: signedQty,
+        beforeStock,
+        afterStock,
+        unitCost: Number.isFinite(unitCostRaw) ? unitCostRaw : undefined,
+        reason: reason || undefined,
+        reference: reference || undefined,
+        performedBy,
+        performedAt: now()
+      };
+
+      // Apply to menu store
+      items[idx] = {
+        ...menuItem,
+        stock: afterStock,
+        soldOut: afterStock === 0 ? true : (menuItem.stockTracking === false ? Boolean(menuItem.soldOut) : false)
+      };
+      saveMenuStore({ ...menu, items });
+
+      // Append movement
+      const store = loadStockStore();
+      const movements = [movement, ...store.movements];
+      saveStockStore({ ...store, movements });
+
+      logAudit("stock_movement", movement.id, "stock", performedBy, { menuId, type, qty: signedQty, before: beforeStock, after: afterStock, reason });
+
+      json(res, 200, { ok: true, movement, menu: { id: menuId, stock: afterStock, soldOut: items[idx].soldOut } });
+    } catch {
+      json(res, 400, { ok: false, error: "invalid_json" });
+    }
+    return;
+  }
+
+  if (req.method === "GET" && url.pathname === "/stock/snapshot") {
+    const menu = loadMenuStore();
+    const store = loadStockStore();
+    const startOfDay = new Date();
+    startOfDay.setHours(0, 0, 0, 0);
+    const todayTs = startOfDay.getTime();
+    const todayMovements = store.movements.filter((m) => m.performedAt >= todayTs);
+
+    const lastMovementByMenu = new Map();
+    // Weighted-average cost (moving average) from receive movements that carry a unit cost.
+    const costAgg = new Map(); // menuId -> { qty, cost }
+    for (const m of store.movements) {
+      const prev = lastMovementByMenu.get(m.menuId);
+      if (!prev || prev.performedAt < m.performedAt) lastMovementByMenu.set(m.menuId, m);
+      if (m.type === "receive" && Number.isFinite(Number(m.unitCost)) && Number(m.unitCost) > 0) {
+        const agg = costAgg.get(m.menuId) ?? { qty: 0, cost: 0 };
+        const q = Math.abs(m.qty);
+        agg.qty += q;
+        agg.cost += q * Number(m.unitCost);
+        costAgg.set(m.menuId, agg);
+      }
+    }
+    const avgCostOf = (menuId) => {
+      const agg = costAgg.get(menuId);
+      if (!agg || agg.qty === 0) return 0;
+      return agg.cost / agg.qty;
+    };
+
+    const items = menu.items.map((mi) => {
+      const stock = Number.isFinite(Number(mi.stock)) ? Number(mi.stock) : 0;
+      const lowStock = Number.isFinite(Number(mi.lowStock)) ? Number(mi.lowStock) : 0;
+      const tracking = mi.stockTracking !== false;
+      const soldOut = Boolean(mi.soldOut) || (tracking && stock <= 0);
+      let status;
+      if (!tracking) status = "not_tracking";
+      else if (soldOut) status = "sold_out";
+      else if (lowStock > 0 && stock <= lowStock) status = "low_stock";
+      else status = "in_stock";
+      const last = lastMovementByMenu.get(mi.id);
+      const movementsToday = todayMovements.filter((m) => m.menuId === mi.id).length;
+      const soldTodayQty = todayMovements
+        .filter((m) => m.menuId === mi.id && m.type === "sale")
+        .reduce((s, m) => s + Math.abs(m.qty), 0);
+      const unitCost = +avgCostOf(mi.id).toFixed(2);
+      const stockValue = +(stock * unitCost).toFixed(2);
+      const needsReorder = tracking && lowStock > 0 && stock <= lowStock;
+      return {
+        menuId: mi.id,
+        menuName: mi.name,
+        category: mi.category || "",
+        stock,
+        lowStock,
+        stockTracking: tracking,
+        soldOut,
+        status,
+        lastMovementAt: last?.performedAt,
+        movementsToday,
+        unitCost,
+        stockValue,
+        soldTodayQty,
+        needsReorder
+      };
+    });
+
+    const sumValue = (predicate) =>
+      +todayMovements
+        .filter(predicate)
+        .reduce((s, m) => s + Math.abs(m.qty) * avgCostOf(m.menuId), 0)
+        .toFixed(2);
+
+    const kpi = {
+      total: items.length,
+      tracked: items.filter((i) => i.stockTracking).length,
+      lowStock: items.filter((i) => i.status === "low_stock").length,
+      soldOut: items.filter((i) => i.status === "sold_out").length,
+      movementsToday: todayMovements.length,
+      receivedToday: todayMovements.filter((m) => m.type === "receive").reduce((s, m) => s + Math.abs(m.qty), 0),
+      wastedToday: todayMovements.filter((m) => m.type === "waste").reduce((s, m) => s + Math.abs(m.qty), 0),
+      soldToday: todayMovements.filter((m) => m.type === "sale").reduce((s, m) => s + Math.abs(m.qty), 0),
+      inventoryValue: +items.reduce((s, i) => s + i.stockValue, 0).toFixed(2),
+      cogsToday: sumValue((m) => m.type === "sale"),
+      wasteValueToday: sumValue((m) => m.type === "waste"),
+      reorderCount: items.filter((i) => i.needsReorder).length
+    };
+
+    json(res, 200, { ok: true, items, kpi, generatedAt: now() });
+    return;
+  }
+
+  if (req.method === "POST" && url.pathname === "/stock/sale") {
+    try {
+      const body = await readJson(req);
+      const inputItems = Array.isArray(body?.items) ? body.items : [];
+      const performedBy = String(body?.performedBy || "pos").trim();
+      const reference = String(body?.reference || "").trim();
+      if (inputItems.length === 0) {
+        json(res, 400, { ok: false, error: "no_items" });
+        return;
+      }
+
+      const menu = loadMenuStore();
+      const items = menu.items.slice();
+      const store = loadStockStore();
+      const newMovements = [];
+
+      for (const entry of inputItems) {
+        const menuId = String(entry?.menuId || "").trim();
+        const qty = Math.abs(Number(entry?.qty));
+        if (!menuId || !Number.isFinite(qty) || qty <= 0) continue;
+        const idx = items.findIndex((it) => it.id === menuId);
+        if (idx < 0) continue;
+        const menuItem = items[idx];
+        if (menuItem.stockTracking === false) continue; // not tracked, skip ledger
+        const beforeStock = Number.isFinite(Number(menuItem.stock)) ? Number(menuItem.stock) : 0;
+        const afterStock = Math.max(0, beforeStock - qty);
+        items[idx] = {
+          ...menuItem,
+          stock: afterStock,
+          soldOut: afterStock === 0 ? true : Boolean(menuItem.soldOut)
+        };
+        newMovements.push({
+          id: makeId("stk-"),
+          menuId,
+          menuName: menuItem.name,
+          category: menuItem.category,
+          type: "sale",
+          qty: -qty,
+          beforeStock,
+          afterStock,
+          reference: reference || undefined,
+          performedBy,
+          performedAt: now()
+        });
+      }
+
+      if (newMovements.length === 0) {
+        // Nothing tracked — still OK, just return current menu
+        json(res, 200, { ok: true, menu: { items }, movements: [] });
+        return;
+      }
+
+      saveMenuStore({ ...menu, items });
+      saveStockStore({ ...store, movements: [...newMovements, ...store.movements] });
+
+      json(res, 200, { ok: true, menu: { items }, movements: newMovements });
+    } catch {
+      json(res, 400, { ok: false, error: "invalid_json" });
+    }
     return;
   }
 
@@ -1875,6 +2346,188 @@ const server = http.createServer(async (req, res) => {
     }
 
     json(res, 200, { ok: true, ips: discovered });
+    return;
+  }
+
+  if (req.method === "GET" && url.pathname === "/leave-requests") {
+    const staffId = url.searchParams.get("staffId");
+    const status = url.searchParams.get("status");
+    const store = loadLeaveRequestStore();
+    let requests = store.requests;
+    if (staffId) requests = requests.filter((r) => r.staffId === staffId);
+    if (status) requests = requests.filter((r) => r.status === status);
+    requests = [...requests].sort((a, b) => b.requestedAt - a.requestedAt);
+    json(res, 200, { ok: true, requests });
+    return;
+  }
+
+  if (req.method === "POST" && url.pathname === "/leave-requests") {
+    try {
+      const body = await readJson(req);
+      const staffId = String(body.staffId || "").trim();
+      const type = String(body.type || "").trim();
+      const startDate = String(body.startDate || "").trim();
+      const endDate = String(body.endDate || "").trim();
+      const reason = String(body.reason || "").trim();
+      const performedBy = String(body.performedBy || staffId).trim();
+
+      if (!staffId || !type || !startDate || !endDate) {
+        json(res, 400, { ok: false, error: "missing_fields" });
+        return;
+      }
+      if (!["sick", "personal", "vacation"].includes(type)) {
+        json(res, 400, { ok: false, error: "invalid_type" });
+        return;
+      }
+      const start = new Date(startDate);
+      const end = new Date(endDate);
+      if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end < start) {
+        json(res, 400, { ok: false, error: "invalid_date_range" });
+        return;
+      }
+      const days = Math.round((end - start) / (24 * 60 * 60 * 1000)) + 1;
+
+      const staffStore = loadStaffStore();
+      const staff = staffStore.members.find((m) => m.id === staffId);
+      if (!staff) {
+        json(res, 404, { ok: false, error: "staff_not_found" });
+        return;
+      }
+
+      const store = loadLeaveRequestStore();
+      const request = {
+        id: makeId("leave-"),
+        staffId,
+        type,
+        startDate,
+        endDate,
+        days,
+        reason,
+        status: "pending",
+        requestedAt: now()
+      };
+      store.requests.push(request);
+      saveLeaveRequestStore(store);
+      logAudit("leave_request_create", request.id, "leave", performedBy, { staffId, type, days });
+
+      json(res, 200, { ok: true, request });
+    } catch {
+      json(res, 400, { ok: false, error: "invalid_json" });
+    }
+    return;
+  }
+
+  if (req.method === "POST" && url.pathname.startsWith("/leave-requests/") &&
+      (url.pathname.endsWith("/approve") || url.pathname.endsWith("/reject") || url.pathname.endsWith("/cancel"))) {
+    try {
+      const body = await readJson(req);
+      const parts = url.pathname.split("/");
+      const requestId = parts[2];
+      const action = parts[3];
+      const reviewedBy = String(body.reviewedBy || "system").trim();
+      const reviewNote = String(body.reviewNote || "").trim();
+
+      const store = loadLeaveRequestStore();
+      const index = store.requests.findIndex((r) => r.id === requestId);
+      if (index < 0) {
+        json(res, 404, { ok: false, error: "request_not_found" });
+        return;
+      }
+      const existing = store.requests[index];
+      if (existing.status !== "pending") {
+        json(res, 409, { ok: false, error: "already_reviewed" });
+        return;
+      }
+      const nextStatus = action === "approve" ? "approved" : action === "reject" ? "rejected" : "cancelled";
+      const updated = {
+        ...existing,
+        status: nextStatus,
+        reviewedAt: now(),
+        reviewedBy,
+        reviewNote
+      };
+      store.requests[index] = updated;
+      saveLeaveRequestStore(store);
+      logAudit(`leave_request_${action}`, requestId, "leave", reviewedBy, { staffId: existing.staffId, note: reviewNote });
+
+      json(res, 200, { ok: true, request: updated });
+    } catch {
+      json(res, 400, { ok: false, error: "invalid_json" });
+    }
+    return;
+  }
+
+  if (req.method === "POST" && url.pathname === "/attendance/break-start") {
+    try {
+      const body = await readJson(req);
+      const staffId = String(body.staffId || "").trim();
+      const performedBy = String(body.performedBy || staffId).trim();
+      if (!staffId) {
+        json(res, 400, { ok: false, error: "missing_fields" });
+        return;
+      }
+      const today = getToday();
+      const store = loadAttendanceStore();
+      const record = store.records.find(
+        (r) => r.staffId === staffId && r.date === today && r.checkIn && !r.checkOut
+      );
+      if (!record) {
+        json(res, 404, { ok: false, error: "no_active_checkin" });
+        return;
+      }
+      const breaks = Array.isArray(record.breaks) ? [...record.breaks] : [];
+      const openBreak = breaks.find((b) => !b.end);
+      if (openBreak) {
+        json(res, 409, { ok: false, error: "break_already_active", record });
+        return;
+      }
+      breaks.push({ start: now() });
+      const updated = { ...record, breaks, updatedAt: now() };
+      const idx = store.records.findIndex((r) => r.id === record.id);
+      store.records[idx] = updated;
+      saveAttendanceStore(store);
+      logAudit("attendance_break_start", staffId, "attendance", performedBy, {});
+      json(res, 200, { ok: true, record: updated });
+    } catch {
+      json(res, 400, { ok: false, error: "invalid_json" });
+    }
+    return;
+  }
+
+  if (req.method === "POST" && url.pathname === "/attendance/break-end") {
+    try {
+      const body = await readJson(req);
+      const staffId = String(body.staffId || "").trim();
+      const performedBy = String(body.performedBy || staffId).trim();
+      if (!staffId) {
+        json(res, 400, { ok: false, error: "missing_fields" });
+        return;
+      }
+      const today = getToday();
+      const store = loadAttendanceStore();
+      const record = store.records.find(
+        (r) => r.staffId === staffId && r.date === today && r.checkIn && !r.checkOut
+      );
+      if (!record) {
+        json(res, 404, { ok: false, error: "no_active_checkin" });
+        return;
+      }
+      const breaks = Array.isArray(record.breaks) ? [...record.breaks] : [];
+      const openIdx = breaks.findIndex((b) => !b.end);
+      if (openIdx < 0) {
+        json(res, 409, { ok: false, error: "no_active_break" });
+        return;
+      }
+      breaks[openIdx] = { ...breaks[openIdx], end: now() };
+      const updated = { ...record, breaks, updatedAt: now() };
+      const idx = store.records.findIndex((r) => r.id === record.id);
+      store.records[idx] = updated;
+      saveAttendanceStore(store);
+      logAudit("attendance_break_end", staffId, "attendance", performedBy, {});
+      json(res, 200, { ok: true, record: updated });
+    } catch {
+      json(res, 400, { ok: false, error: "invalid_json" });
+    }
     return;
   }
 

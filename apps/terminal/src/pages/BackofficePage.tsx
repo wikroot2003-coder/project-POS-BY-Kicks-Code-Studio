@@ -1,11 +1,9 @@
-import { DEFAULT_ROLE_PERMISSIONS } from "@pos/shared";
-import type { Printer, PrinterId, PrinterStatus, PermissionId, AttendanceRecord, AttendanceStatus } from "@pos/shared";
+import type { Printer, PrinterStatus, PermissionId, AttendanceRecord, AttendanceStatus, LeaveRequest, LeaveRequestStatus, LeaveType } from "@pos/shared";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Topbar from "../components/Topbar";
 import { useApp } from "../state/AppContext";
-import { KOT_TYPE, STATUS } from "../state/types";
-import type { MenuItem as AppMenuItem } from "../state/types";
-import { formatTime, pad, makeId } from "../utils/helpers";
+import { KOT_TYPE } from "../state/types";
+import { formatTime, makeId, pad } from "../utils/helpers";
 import { generateBarcodeSVG, generateCustomerCode } from "../utils/barcode";
 import {
   bulkCreateTables,
@@ -32,7 +30,14 @@ import {
   savePermissions,
   createOrUpdateStaffMember,
   deleteStaffMember,
-  verifyPin
+  verifyPin,
+  getLeaveRequests,
+  createLeaveRequest,
+  reviewLeaveRequest,
+  startBreak,
+  endBreak,
+  overrideAttendance,
+  getAttendanceRange
 } from "../utils/staffApi";
 import {
   getPrinters,
@@ -50,977 +55,94 @@ import type {
   StaffStatus
 } from "../state/staffTypes";
 
-type ChartRange = "today" | "week" | "month";
-
-const chartMeta: Record<ChartRange, { label: string; compare: string; subtitle: string }> = {
-  today: {
-    label: "วันนี้",
-    compare: "เมื่อวาน",
-    subtitle: "เปรียบเทียบ วันนี้ vs เมื่อวาน"
-  },
-  week: {
-    label: "สัปดาห์นี้",
-    compare: "สัปดาห์ก่อน",
-    subtitle: "เปรียบเทียบ สัปดาห์นี้ vs สัปดาห์ก่อน"
-  },
-  month: {
-    label: "เดือนนี้",
-    compare: "เดือนก่อน",
-    subtitle: "เปรียบเทียบ เดือนนี้ vs เดือนก่อน"
-  }
-};
-
-type OrderStatus = "COOKING" | "READY" | "PENDING_PAYMENT" | "PAID" | "VOID";
-type OrderType = "DINE_IN" | "TAKEAWAY" | "DELIVERY";
-type OrderItem = { menuId?: string; name: string; qty: number; price: number };
-type OrderRecord = {
-  id: string;
-  billNo: string;
-  tableId: string;
-  tableLabel: string;
-  orderType: OrderType;
-  status: OrderStatus;
-  total: number;
-  createdAt: number;
-  paidAt?: number;
-  staff: string;
-  cashier: string;
-  items: OrderItem[];
-  voidReason?: string;
-  source: "active" | "history";
-};
-type SalesPoint = { time: string; today: number; yesterday: number };
-
-type MenuModifierOption = { label: string; price: number };
-type MenuModifier = { id: string; name: string; options: MenuModifierOption[] };
-type MenuItemRecord = {
-  id: string;
-  name: string;
-  priceInclVat: number;
-  category: string;
-  printerIds: PrinterId[];
-  desc: string;
-  image: string;
-  stockTracking: boolean;
-  stock: number;
-  lowStock: number;
-  soldOut: boolean;
-  modifiers: MenuModifier[];
-};
-type MenuDraft = MenuItemRecord & { imageName: string };
-type MenuStockFilter = "all" | "in_stock" | "low_stock" | "sold_out" | "not_tracking";
-type MenuStockStatus = Exclude<MenuStockFilter, "all">;
-type TopProduct = {
-  id: string;
-  name: string;
-  category: string;
-  sales: number;
-  revenue: number;
-  stockStatus: MenuStockStatus;
-  stockLabel: string;
-  image: string;
-};
-
-function toMenuItemRecord(item: AppMenuItem): MenuItemRecord {
-  const priceInclVat = Number(item.priceInclVat);
-  const stock = Number(item.stock);
-  const lowStock = Number(item.lowStock);
-  return {
-    id: item.id || makeId("menu"),
-    name: item.name ?? "",
-    priceInclVat: Number.isFinite(priceInclVat) ? priceInclVat : 0,
-    category: item.category ?? "",
-    printerIds: Array.isArray(item.printerIds) ? item.printerIds : [],
-    desc: item.desc ?? "",
-    image: item.image ?? "🍽️",
-    stockTracking: typeof item.stockTracking === "boolean" ? item.stockTracking : true,
-    stock: Number.isFinite(stock) ? stock : 0,
-    lowStock: Number.isFinite(lowStock) ? lowStock : 0,
-    soldOut: Boolean(item.soldOut),
-    modifiers: Array.isArray(item.modifiers) ? item.modifiers : []
-  };
-}
-
-type CustomerTier = "Bronze" | "Silver" | "Gold" | "Platinum";
-type CustomerOrder = { id: string; date: number; items: string[]; total: number };
-type CustomerRecord = {
-  id: string;
-  code: string;
-  name: string;
-  phone: string;
-  email: string;
-  birthday: string;
-  tier: CustomerTier;
-  totalSpent: number;
-  lastVisit: number;
-  notes: string;
-  orders: CustomerOrder[];
-};
-type CustomerDraft = {
-  name: string;
-  phone: string;
-  email: string;
-  birthday: string;
-  tier: CustomerTier;
-  notes: string;
-};
-
-
-const weekdayLabels = ["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"];
-
-type TrafficPoint = { label: string; direct: number; online: number; current?: boolean };
-
-const monthLabels = [
-  "ม.ค.",
-  "ก.พ.",
-  "มี.ค.",
-  "เม.ย.",
-  "พ.ค.",
-  "มิ.ย.",
-  "ก.ค.",
-  "ส.ค.",
-  "ก.ย.",
-  "ต.ค.",
-  "พ.ย.",
-  "ธ.ค."
-];
-
-const DAY_MS = 24 * 60 * 60 * 1000;
-const HOUR_MS = 60 * 60 * 1000;
-
-function startOfDay(ts: number) {
-  const date = new Date(ts);
-  date.setHours(0, 0, 0, 0);
-  return date.getTime();
-}
-
-function sumPaidOrders(orders: OrderRecord[], start: number, end: number) {
-  let total = 0;
-  for (const order of orders) {
-    if (order.status !== "PAID" || typeof order.paidAt !== "number") continue;
-    if (order.paidAt >= start && order.paidAt < end) {
-      total += order.total;
-    }
-  }
-  return total;
-}
-
-function sumPaidRevenueByType(orders: OrderRecord[], start: number, end: number) {
-  let direct = 0;
-  let online = 0;
-  for (const order of orders) {
-    if (order.status !== "PAID" || typeof order.paidAt !== "number") continue;
-    if (order.paidAt < start || order.paidAt >= end) continue;
-    if (order.orderType === "DINE_IN") {
-      direct += order.total;
-    } else {
-      online += order.total;
-    }
-  }
-  return { direct, online };
-}
-
-function buildSalesSeries(options: {
-  orders: OrderRecord[];
-  nowTs: number;
-  bucketMs: number;
-  count: number;
-  labelForIndex: (bucketStart: number, index: number) => string;
-}): SalesPoint[] {
-  const end = startOfDay(options.nowTs) + DAY_MS;
-  const start = end - options.count * options.bucketMs;
-  const prevStart = start - options.count * options.bucketMs;
-  const points: SalesPoint[] = [];
-
-  for (let i = 0; i < options.count; i += 1) {
-    const bucketStart = start + i * options.bucketMs;
-    const bucketEnd = bucketStart + options.bucketMs;
-    const prevBucketStart = prevStart + i * options.bucketMs;
-    const prevBucketEnd = prevBucketStart + options.bucketMs;
-    points.push({
-      time: options.labelForIndex(bucketStart, i),
-      today: sumPaidOrders(options.orders, bucketStart, bucketEnd),
-      yesterday: sumPaidOrders(options.orders, prevBucketStart, prevBucketEnd)
-    });
-  }
-
-  return points;
-}
-
-function buildTrafficDays(orders: OrderRecord[], count: number, nowTs: number) {
-  const end = startOfDay(nowTs) + DAY_MS;
-  const start = end - count * DAY_MS;
-  const items: TrafficPoint[] = [];
-
-  for (let i = 0; i < count; i += 1) {
-    const dayStart = start + i * DAY_MS;
-    const dayEnd = dayStart + DAY_MS;
-    const { direct, online } = sumPaidRevenueByType(orders, dayStart, dayEnd);
-    const label = weekdayLabels[new Date(dayStart).getDay()];
-    items.push({ label, direct, online, current: i === count - 1 });
-  }
-
-  return items;
-}
-
-function buildTrafficMonths(orders: OrderRecord[], count: number, nowTs: number) {
-  const now = new Date(nowTs);
-  const items: TrafficPoint[] = [];
-
-  for (let i = count - 1; i >= 0; i -= 1) {
-    const date = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    const start = date.getTime();
-    const end = new Date(date.getFullYear(), date.getMonth() + 1, 1).getTime();
-    const { direct, online } = sumPaidRevenueByType(orders, start, end);
-    const label = monthLabels[date.getMonth()];
-    items.push({ label, direct, online, current: i === 0 });
-  }
-
-  return items;
-}
-
-type TrafficRange = "week" | "3m" | "6m" | "12m";
-
-type OrderTab = "in_progress" | "completed_today" | "voided" | "history";
-type DonutItem = { name: string; count: number; percent: number; color: string };
-
-type NavId = "dashboard" | "orders" | "menu" | "crm" | "floor" | "reports" | "staff" | "settings";
-
-const navMain: { id: NavId; label: string; short: string; badge?: string }[] = [
-  { id: "dashboard", label: "Dashboard", short: "DB" },
-  { id: "orders", label: "ออเดอร์ (Orders)", short: "OR" },
-  { id: "menu", label: "เมนู & สินค้า", short: "MN" },
-  { id: "crm", label: "ลูกค้า (CRM)", short: "CR" },
-  { id: "floor", label: "ผังร้าน (Floor Plan)", short: "FP" }
-];
-
-const navAdmin: { id: NavId; label: string; short: string }[] = [
-  { id: "reports", label: "รายงาน (Reports)", short: "RP" },
-  { id: "staff", label: "พนักงาน", short: "ST" },
-  { id: "settings", label: "ตั้งค่าระบบ", short: "SE" }
-];
-
-const navMeta: Record<NavId, { title: string; subtitle: string }> = {
-  dashboard: {
-    title: "Dashboard ภาพรวม",
-    subtitle: "ภาพรวมยอดขายและออเดอร์วันนี้"
-  },
-  orders: {
-    title: "ออเดอร์ (Orders)",
-    subtitle: "ติดตามสถานะออเดอร์และความเคลื่อนไหวล่าสุด"
-  },
-  menu: {
-    title: "เมนู & สินค้า",
-    subtitle: "ยอดขายและสต็อกสินค้าขายดี"
-  },
-  crm: {
-    title: "ลูกค้า (CRM)",
-    subtitle: "ข้อมูลลูกค้าและพฤติกรรมการสั่งซื้อ"
-  },
-  floor: {
-    title: "ผังร้าน (Floor Plan)",
-    subtitle: "ภาพรวมการใช้งานโต๊ะและโซน"
-  },
-  reports: {
-    title: "รายงาน (Reports)",
-    subtitle: "รายงานยอดขายและผลประกอบการ"
-  },
-  staff: {
-    title: "พนักงาน",
-    subtitle: "จัดการสิทธิ์และการเข้างาน"
-  },
-  settings: {
-    title: "ตั้งค่าระบบ",
-    subtitle: "ตั้งค่าร้านค้าและระบบหลังบ้าน"
-  }
-};
-
-function toDateInput(date: Date) {
-  const yyyy = date.getFullYear();
-  const mm = pad(date.getMonth() + 1, 2);
-  const dd = pad(date.getDate(), 2);
-  return `${yyyy}-${mm}-${dd}`;
-}
-
-function formatDate(ts: number) {
-  return new Date(ts).toLocaleDateString("th-TH", { day: "2-digit", month: "short" });
-}
-
-function formatBirthday(value: string) {
-  if (!value) return "-";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "-";
-  return date.toLocaleDateString("th-TH", { day: "2-digit", month: "short", year: "numeric" });
-}
-
-function isSameDay(a: number, b: number) {
-  const da = new Date(a);
-  const db = new Date(b);
-  return da.getFullYear() === db.getFullYear()
-    && da.getMonth() === db.getMonth()
-    && da.getDate() === db.getDate();
-}
-
-function formatCurrency(value: number) {
-  return `฿${value.toLocaleString("th-TH")}`;
-}
-
-
-
-const ORDER_BADGE_STORAGE_KEY = "pos:backoffice:lastSeenOrderHistory";
-const CUSTOMER_STORAGE_KEY = "pos:backoffice:customers";
-
-function readNumberStorage(key: string, fallback: number) {
-  if (typeof window === "undefined") return fallback;
-  try {
-    const raw = window.localStorage.getItem(key);
-    if (!raw) return fallback;
-    const value = Number(raw);
-    return Number.isFinite(value) ? value : fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-function writeNumberStorage(key: string, value: number) {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(key, String(value));
-  } catch {
-    // ignore storage errors
-  }
-}
-
-function readJsonStorage<T>(key: string, fallback: T) {
-  if (typeof window === "undefined") return fallback;
-  try {
-    const raw = window.localStorage.getItem(key);
-    if (!raw) return fallback;
-    return JSON.parse(raw) as T;
-  } catch {
-    return fallback;
-  }
-}
-
-function writeJsonStorage(key: string, value: unknown) {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    // ignore storage errors
-  }
-}
-
-function buildBillNo(orderType: OrderType, openedAt: number) {
-  const prefix = orderType === "TAKEAWAY" ? "TK" : orderType === "DELIVERY" ? "DL" : "BK";
-  const suffix = String(openedAt).slice(-4);
-  return `${prefix}-${suffix}`;
-}
-
-function buildTableLabel(orderType: OrderType, tableId: string) {
-  return orderType === "TAKEAWAY" ? `คิว ${tableId}` : `โต๊ะ ${tableId}`;
-}
-
-function formatRelativeTime(ts: number, nowTs: number) {
-  const diffMs = Math.max(0, nowTs - ts);
-  const diffMin = Math.floor(diffMs / 60000);
-  if (diffMin < 1) return "เมื่อสักครู่";
-  if (diffMin < 60) return `${diffMin} นาทีที่แล้ว`;
-  const diffHour = Math.floor(diffMin / 60);
-  if (diffHour < 24) return `${diffHour} ชั่วโมงที่แล้ว`;
-  return `${formatDate(ts)} ${formatTime(ts)}`;
-}
-
-function formatLastSeen(minutes: number) {
-  if (minutes <= 0) return "ออนไลน์ตอนนี้";
-  if (minutes < 60) return `${minutes} นาทีที่แล้ว`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} ชม.ที่แล้ว`;
-  const days = Math.floor(hours / 24);
-  return `${days} วันก่อน`;
-}
-
-function parseTimeToMinutes(value: string) {
-  if (!value) return null;
-  const parts = value.split(":");
-  if (parts.length !== 2) return null;
-  const hours = Number(parts[0]);
-  const minutes = Number(parts[1]);
-  if (!Number.isFinite(hours) || !Number.isFinite(minutes)) return null;
-  if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) return null;
-  return hours * 60 + minutes;
-}
-
-function buildShiftRange(slot: ShiftSlot) {
-  const start = parseTimeToMinutes(slot.start);
-  const end = parseTimeToMinutes(slot.end);
-  if (start === null || end === null) return null;
-  const adjustedEnd = end <= start ? end + 24 * 60 : end;
-  return { start, end: adjustedEnd };
-}
-
-function rangesOverlap(a: { start: number; end: number }, b: { start: number; end: number }) {
-  return a.start < b.end && b.start < a.end;
-}
-
-function normalizeShiftPlan(plan: Record<string, ShiftPlanSlots>, slots: ShiftSlot[]) {
-  const slotIds = slots.map((slot) => slot.id);
-  const slotIdSet = new Set(slotIds);
-  let changed = false;
-  const next: Record<string, ShiftPlanSlots> = {};
-
-  for (const day of staffShiftDays) {
-    const dayPlan = plan[day] ?? {};
-    if (!plan[day]) changed = true;
-    const normalized: ShiftPlanSlots = {};
-    for (const slotId of slotIds) {
-      const list = Array.isArray(dayPlan[slotId]) ? dayPlan[slotId] : [];
-      if (!Array.isArray(dayPlan[slotId])) changed = true;
-      normalized[slotId] = list;
-    }
-    for (const slotId of Object.keys(dayPlan)) {
-      if (!slotIdSet.has(slotId)) changed = true;
-    }
-    next[day] = normalized;
-  }
-
-  for (const day of Object.keys(plan)) {
-    if (!staffShiftDays.includes(day)) changed = true;
-  }
-
-  return changed ? next : plan;
-}
-
-function calcOrderTotal(items: OrderItem[]) {
-  return items.reduce((sum, item) => sum + item.qty * item.price, 0);
-}
-
-function inferOrderStatus(items: { status: string; served?: boolean }[], isBilled?: boolean): OrderStatus {
-  if (isBilled) return "PENDING_PAYMENT";
-  if (items.length === 0) return "COOKING";
-  const sentItems = items.filter((item) => item.status === STATUS.SENT);
-  if (sentItems.length === 0) return "COOKING";
-  const allServed = sentItems.every((item) => item.served);
-  return allServed ? "READY" : "COOKING";
-}
-
-function buildMenuDraft(categories: string[], item?: MenuItemRecord): MenuDraft {
-  if (item) {
-    return { ...item, imageName: "" };
-  }
-  return {
-    id: "",
-    name: "",
-    priceInclVat: 0,
-    category: categories[0] ?? "",
-    printerIds: [],
-    desc: "",
-    image: "🍽️",
-    stockTracking: true,
-    stock: 20,
-    lowStock: 5,
-    soldOut: false,
-    modifiers: [],
-    imageName: ""
-  };
-}
-
-function getMenuStockStatus(item: MenuItemRecord): MenuStockStatus {
-  if (!item.stockTracking) return "not_tracking";
-  if (item.soldOut) return "sold_out";
-  if (item.stock <= item.lowStock) return "low_stock";
-  return "in_stock";
-}
-
-const menuStatusMeta: Record<MenuStockStatus, { label: string; tone: string }> = {
-  in_stock: { label: "พร้อมขาย", tone: "success" },
-  low_stock: { label: "ใกล้หมด", tone: "warning" },
-  sold_out: { label: "Sold Out วันนี้", tone: "danger" },
-  not_tracking: { label: "ไม่ตัดสต็อก", tone: "neutral" }
-};
-
-const menuStockFilters: { id: MenuStockFilter; label: string }[] = [
-  { id: "all", label: "ทั้งหมด" },
-  { id: "in_stock", label: "พร้อมขาย" },
-  { id: "low_stock", label: "ใกล้หมด" },
-  { id: "sold_out", label: "Sold Out" },
-  { id: "not_tracking", label: "ไม่ตัดสต็อก" }
-];
-
-function buildCustomerDraft(): CustomerDraft {
-  return {
-    name: "",
-    phone: "",
-    email: "",
-    birthday: "",
-    tier: "Bronze",
-    notes: ""
-  };
-}
-
-const customerTierMeta: Record<CustomerTier, { label: string; tone: string }> = {
-  Bronze: { label: "Bronze", tone: "bronze" },
-  Silver: { label: "Silver", tone: "silver" },
-  Gold: { label: "Gold", tone: "gold" },
-  Platinum: { label: "Platinum", tone: "platinum" }
-};
-
-const staffRoleMeta: Record<StaffRoleId, { label: string; tone: string }> = {
-  OWNER: { label: "Owner", tone: "owner" },
-  SUPERVISOR: { label: "Supervisor", tone: "supervisor" },
-  CASHIER: { label: "Cashier", tone: "cashier" },
-  ORDER: { label: "Order", tone: "order" },
-  SERVICE: { label: "Service", tone: "service" },
-  TAKEAWAY: { label: "Takeaway", tone: "takeaway" }
-};
-
-const staffStatusMeta: Record<StaffStatus, { label: string; tone: string }> = {
-  active: { label: "Active", tone: "active" },
-  leave: { label: "ลาพัก", tone: "leave" },
-  inactive: { label: "Inactive", tone: "inactive" }
-};
-
-const attendanceStatusMeta: Record<AttendanceStatus, { label: string; tone: string }> = {
-  on_time: { label: "ตรงเวลา", tone: "success" },
-  late: { label: "สาย", tone: "warning" },
-  absent: { label: "ขาด", tone: "danger" },
-  leave: { label: "ลา", tone: "neutral" },
-  early_leave: { label: "ออกก่อน", tone: "warning" }
-};
-
-const staffPermissionMeta: { id: PermissionId; label: string }[] = [
-  { id: "reports", label: "ดูรายงาน" },
-  { id: "void_bill", label: "ยกเลิกบิล" },
-  { id: "menu_manage", label: "จัดการเมนู" },
-  { id: "stock_adjust", label: "ปรับสต็อก" },
-  { id: "floor_manage", label: "จัดการผังร้าน" },
-  { id: "staff_manage", label: "จัดการพนักงาน" },
-  { id: "discount_apply", label: "ให้ส่วนลด" },
-  { id: "price_override", label: "แก้ไขราคา" },
-  { id: "settings_manage", label: "ตั้งค่าระบบ" },
-  { id: "attendance_manage", label: "จัดการเวลาเข้างาน" }
-];
-
-const rolePermissions = DEFAULT_ROLE_PERMISSIONS;
-
-const staffShiftSlotsSeed: ShiftSlot[] = [
-  { id: "open", label: "กะเปิด", start: "09:00", end: "16:00" },
-  { id: "mid", label: "กะกลาง", start: "11:00", end: "19:00" },
-  { id: "close", label: "กะปิด", start: "16:00", end: "23:00" }
-];
-
-const staffShiftDays = ["จ", "อ", "พ", "พฤ", "ศ", "ส", "อา"];
-
-const staffMembersSeed: StaffMember[] = [
-  {
-    id: "staff-001",
-    name: "กานต์",
-    nickname: "Kan",
-    role: "SUPERVISOR",
-    team: "หน้าร้าน",
-    status: "active",
-    phone: "080-123-4567",
-    pin: "1111",
-    lastSeenMinutes: 7
-  },
-  {
-    id: "staff-002",
-    name: "มินท์",
-    nickname: "Mint",
-    role: "SERVICE",
-    team: "หน้าร้าน",
-    status: "active",
-    phone: "081-222-3344",
-    pin: "2222",
-    lastSeenMinutes: 0
-  },
-  {
-    id: "staff-003",
-    name: "อาร์ต",
-    nickname: "Art",
-    role: "CASHIER",
-    team: "แคชเชียร์",
-    status: "active",
-    phone: "082-345-5678",
-    pin: "3333",
-    lastSeenMinutes: 18
-  },
-  {
-    id: "staff-004",
-    name: "แบงค์",
-    nickname: "Bank",
-    role: "ORDER",
-    team: "ครัว",
-    status: "leave",
-    phone: "083-456-7788",
-    pin: "4444",
-    lastSeenMinutes: 240
-  },
-  {
-    id: "staff-005",
-    name: "ฝน",
-    nickname: "Fon",
-    role: "TAKEAWAY",
-    team: "เดลิเวอรี",
-    status: "active",
-    phone: "084-555-7788",
-    pin: "5555",
-    lastSeenMinutes: 54
-  },
-  {
-    id: "staff-006",
-    name: "โอม",
-    nickname: "Ohm",
-    role: "OWNER",
-    team: "ผู้บริหาร",
-    status: "inactive",
-    phone: "089-222-1188",
-    pin: "9999",
-    lastSeenMinutes: 1440
-  }
-];
-
-const staffShiftPlanSeed: Record<string, ShiftPlanSlots> = {
-  จ: { open: ["staff-002", "staff-003"], mid: ["staff-001", "staff-005"], close: ["staff-003"] },
-  อ: { open: ["staff-002"], mid: ["staff-001", "staff-003"], close: ["staff-005"] },
-  พ: { open: ["staff-002", "staff-003"], mid: ["staff-001"], close: ["staff-005", "staff-003"] },
-  พฤ: { open: ["staff-002"], mid: ["staff-001", "staff-003"], close: ["staff-005"] },
-  ศ: { open: ["staff-002", "staff-003"], mid: ["staff-001"], close: ["staff-005", "staff-003"] },
-  ส: { open: ["staff-002"], mid: ["staff-001", "staff-005"], close: ["staff-003"] },
-  อา: { open: ["staff-002"], mid: ["staff-001"], close: ["staff-005"] }
-};
-
-const staffMinimumPerShiftSeed: Record<ShiftSlotId, number> = { open: 2, mid: 2, close: 2 };
-
-const inProgressStatuses: OrderStatus[] = ["COOKING", "READY", "PENDING_PAYMENT"];
-
-const orderTabs: { id: OrderTab; label: string; hint: string }[] = [
-  { id: "in_progress", label: "กำลังดำเนินการ", hint: "ออเดอร์ที่กำลังปรุงหรือรอชำระ" },
-  { id: "completed_today", label: "ปิดบิลวันนี้", hint: "ชำระเงินเรียบร้อยแล้ววันนี้" },
-  { id: "voided", label: "ยกเลิก", hint: "บิลที่ถูกยกเลิก" },
-  { id: "history", label: "ประวัติ", hint: "ค้นหาออเดอร์ย้อนหลัง" }
-];
-
-const orderTypeLabel: Record<OrderType, string> = {
-  DINE_IN: "ทานที่ร้าน",
-  TAKEAWAY: "กลับบ้าน",
-  DELIVERY: "Delivery"
-};
-
-const ORDER_TYPE_KEYS: OrderType[] = ["DINE_IN", "TAKEAWAY", "DELIVERY"];
-
-const orderChannelColors: Record<OrderType, string> = {
-  DINE_IN: "#ff7a00",
-  TAKEAWAY: "#f5a524",
-  DELIVERY: "#ffd2a1"
-};
-
-const orderTypeClass: Record<OrderType, string> = {
-  DINE_IN: "dine",
-  TAKEAWAY: "takeaway",
-  DELIVERY: "delivery"
-};
-
-const orderStatusMeta: Record<OrderStatus, { label: string; tone: string }> = {
-  COOKING: { label: "กำลังปรุง", tone: "info" },
-  READY: { label: "พร้อมเสิร์ฟ", tone: "ready" },
-  PENDING_PAYMENT: { label: "รอชำระเงิน", tone: "pending" },
-  PAID: { label: "จ่ายแล้ว", tone: "success" },
-  VOID: { label: "ยกเลิก", tone: "danger" }
-};
-
-function escapeCsv(value: string | number) {
-  const text = String(value ?? "");
-  if (/[",\n]/.test(text)) {
-    return `"${text.replace(/"/g, "\"\"")}"`;
-  }
-  return text;
-}
-
-type OrderSummary = {
-  totalRevenue: number;
-  totalOrders: number;
-  paidOrders: number;
-  cookingOrders: number;
-  readyOrders: number;
-  voidOrders: number;
-  pendingPaymentOrders: number;
-  averageOrderValue: number;
-  dineInCount: number;
-  takeawayCount: number;
-  deliveryCount: number;
-};
-
-function calculateOrderSummary(orders: OrderRecord[]): OrderSummary {
-  const summary: OrderSummary = {
-    totalRevenue: 0,
-    totalOrders: orders.length,
-    paidOrders: 0,
-    cookingOrders: 0,
-    readyOrders: 0,
-    voidOrders: 0,
-    pendingPaymentOrders: 0,
-    averageOrderValue: 0,
-    dineInCount: 0,
-    takeawayCount: 0,
-    deliveryCount: 0
-  };
-
-  for (const order of orders) {
-    summary.totalRevenue += order.total;
-    if (order.status === "PAID") summary.paidOrders += 1;
-    if (order.status === "COOKING") summary.cookingOrders += 1;
-    if (order.status === "READY") summary.readyOrders += 1;
-    if (order.status === "VOID") summary.voidOrders += 1;
-    if (order.status === "PENDING_PAYMENT") summary.pendingPaymentOrders += 1;
-    if (order.orderType === "DINE_IN") summary.dineInCount += 1;
-    if (order.orderType === "TAKEAWAY") summary.takeawayCount += 1;
-    if (order.orderType === "DELIVERY") summary.deliveryCount += 1;
-  }
-
-  summary.averageOrderValue = summary.totalOrders > 0 ? summary.totalRevenue / summary.totalOrders : 0;
-  return summary;
-}
-
-function buildOrdersCsvWithSummary(orders: OrderRecord[], dateRange?: { start: number; end: number }) {
-  const summary = calculateOrderSummary(orders);
-  const headerLine = [
-    "===== ORDERS EXPORT REPORT ====="
-  ];
-  
-  let reportDateLine: string[] = [];
-  let timeRangeLine: string[] = [];
-  if (dateRange) {
-    reportDateLine = [
-      `Report Date,${formatDate(Date.now())}`
-    ];
-    timeRangeLine = [
-      `Time Range,${formatDate(dateRange.start)} ${formatTime(dateRange.start)} - ${formatDate(dateRange.end)} ${formatTime(dateRange.end)}`
-    ];
-  }
-
-  const metaLines = [
-    `Total Records,${summary.totalOrders}`,
-    "---------------------------------"
-  ];
-
-  const header = [
-    "Bill No",
-    "Table",
-    "Type",
-    "Status",
-    "Total",
-    "Ordered At",
-    "Paid At",
-    "Staff",
-    "Cashier",
-    "Void Reason"
-  ];
-
-  const rows = orders.map((order) => {
-    const paidAt = order.paidAt ? `${formatDate(order.paidAt)} ${formatTime(order.paidAt)}` : "";
-    return [
-      order.billNo,
-      order.tableLabel,
-      orderTypeLabel[order.orderType],
-      orderStatusMeta[order.status].label,
-      order.total,
-      `${formatDate(order.createdAt)} ${formatTime(order.createdAt)}`,
-      paidAt,
-      order.staff,
-      order.cashier,
-      order.voidReason ?? ""
-    ]
-      .map(escapeCsv)
-      .join(",");
-  });
-
-  const summaryLines = [
-    "",
-    "---------------------------------",
-    "Summary:",
-    `Total Revenue,${summary.totalRevenue.toFixed(2)}`,
-    `Total Orders,${summary.totalOrders}`,
-    `Paid Orders,${summary.paidOrders}`,
-    `Pending Payment,${summary.pendingPaymentOrders}`,
-    `Void Orders,${summary.voidOrders}`,
-    `Average Order Value,${summary.averageOrderValue.toFixed(2)}`,
-    "",
-    "Order Type Breakdown:",
-    `Dine In,${summary.dineInCount}`,
-    `Takeaway,${summary.takeawayCount}`,
-    `Delivery,${summary.deliveryCount}`,
-    "",
-    "Order Status Breakdown:",
-    `Cooking,${summary.cookingOrders}`,
-    `Ready,${summary.readyOrders}`,
-    `Pending Payment,${summary.pendingPaymentOrders}`,
-    `Paid,${summary.paidOrders}`,
-    `Void,${summary.voidOrders}`
-  ];
-
-  const parts = [
-    ...headerLine,
-    ...reportDateLine,
-    ...timeRangeLine,
-    ...metaLines,
-    header.join(","),
-    ...rows,
-    ...summaryLines
-  ];
-
-  return parts.join("\n");
-}
-
-function buildChangeMeta(current: number, previous: number) {
-  if (previous <= 0) {
-    return {
-      trend: current >= previous ? "up" : "down",
-      label: "เทียบเมื่อวาน -"
-    } as const;
-  }
-  const diff = current - previous;
-  const percent = Math.abs((diff / previous) * 100);
-  return {
-    trend: diff >= 0 ? "up" : "down",
-    label: `${percent.toFixed(1)}% เทียบเมื่อวาน`
-  } as const;
-}
-
-function buildChartPaths(data: SalesPoint[]) {
-  const width = 300;
-  const height = 140;
-  const values = data.flatMap((item) => [item.today, item.yesterday]);
-  const min = Math.min(...values);
-  const max = Math.max(...values);
-  const range = Math.max(1, max - min);
-  const count = Math.max(1, data.length - 1);
-  const round = (value: number) => Number(value.toFixed(2));
-
-  const pointsFor = (key: "today" | "yesterday") =>
-    data.map((item, index) => {
-      const x = (index / count) * width;
-      const y = height - ((item[key] - min) / range) * height;
-      return [round(x), round(y)] as const;
-    });
-
-  const smoothPath = (points: readonly (readonly [number, number])[]) => {
-    if (points.length === 0) return "";
-    if (points.length === 1) return `M ${points[0][0]} ${points[0][1]}`;
-    let d = `M ${points[0][0]} ${points[0][1]}`;
-    for (let i = 0; i < points.length - 1; i += 1) {
-      const p0 = points[i - 1] ?? points[i];
-      const p1 = points[i];
-      const p2 = points[i + 1];
-      const p3 = points[i + 2] ?? p2;
-      const cp1x = round(p1[0] + (p2[0] - p0[0]) / 6);
-      const cp1y = round(p1[1] + (p2[1] - p0[1]) / 6);
-      const cp2x = round(p2[0] - (p3[0] - p1[0]) / 6);
-      const cp2y = round(p2[1] - (p3[1] - p1[1]) / 6);
-      d += ` C ${cp1x} ${cp1y}, ${cp2x} ${cp2y}, ${p2[0]} ${p2[1]}`;
-    }
-    return d;
-  };
-
-  const toArea = (path: string) =>
-    `${path} L ${width} ${height} L 0 ${height} Z`;
-
-  const todayPoints = pointsFor("today");
-  const yesterdayPoints = pointsFor("yesterday");
-  const todayLine = smoothPath(todayPoints);
-  const yesterdayLine = smoothPath(yesterdayPoints);
-
-  return {
-    width,
-    height,
-    todayLine,
-    todayArea: toArea(todayLine),
-    yesterdayLine,
-    yesterdayArea: toArea(yesterdayLine)
-  };
-}
-
-function buildConicGradient(items: DonutItem[]) {
-  const total = items.reduce((sum, item) => sum + item.count, 0);
-  if (total <= 0) return "conic-gradient(#f1f5f9 0% 100%)";
-  let current = 0;
-  const stops = items.map((item) => {
-    const start = current;
-    const end = current + (item.count / total) * 100;
-    current = end;
-    return `${item.color} ${start}% ${end}%`;
-  });
-  return `conic-gradient(${stops.join(", ")})`;
-}
-
-const stockTone: Record<MenuStockStatus, string> = {
-  in_stock: "in",
-  low_stock: "low",
-  sold_out: "out",
-  not_tracking: "in"
-};
-
-type ActivityFilter = "all" | "alerts" | "payments";
-
-function SidebarItem({
-  label,
-  short,
-  active,
-  badge,
-  onClick
-}: {
-  label: string;
-  short: string;
-  active?: boolean;
-  badge?: string;
-  onClick?: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      className={`bo-nav-item${active ? " active" : ""}`}
-      aria-current={active ? "page" : undefined}
-      onClick={onClick}
-    >
-      <span className="bo-nav-icon" aria-hidden="true">{short}</span>
-      <span className="bo-nav-label">{label}</span>
-      {badge ? <span className="bo-nav-badge">{badge}</span> : null}
-    </button>
-  );
-}
-
-function StatCard({
-  title,
-  value,
-  subValue,
-  icon,
-  trend,
-  variant
-}: {
-  title: string;
-  value: string;
-  subValue: string;
-  icon: string;
-  trend: "up" | "down";
-  variant: string;
-}) {
-  return (
-    <div className="bo-panel bo-stat-card">
-      <div>
-        <div className="bo-stat-title">{title}</div>
-        <div className="bo-stat-value">{value}</div>
-        <div className={`bo-stat-meta ${trend}`}>
-          <span className={`bo-trend ${trend}`} aria-hidden="true">
-            {trend === "up" ? "▲" : "▼"}
-          </span>
-          <span>{subValue}</span>
-        </div>
-      </div>
-      <span className={`bo-stat-icon ${variant}`} aria-hidden="true">{icon}</span>
-    </div>
-  );
-}
-
+import SidebarItem from "./backoffice/components/SidebarItem";
+import ActivityLogView from "./backoffice/views/ActivityLogView";
+import CrmView from "./backoffice/views/CrmView";
+import FloorView from "./backoffice/views/FloorView";
+import MenuView from "./backoffice/views/MenuView";
+import OrdersView from "./backoffice/views/OrdersView";
+import StockView from "./backoffice/views/StockView";
+import StaffView from "./backoffice/views/StaffView";
+import DashboardView from "./backoffice/views/DashboardView";
+import LeaveRequestPanel from "./backoffice/views/LeaveRequestPanel";
+import LeaveRequestModal from "./backoffice/views/LeaveRequestModal";
+import WorkHoursPanel from "./backoffice/views/WorkHoursPanel";
+import TodayTab from "./backoffice/views/TodayTab";
+import StaffTabsNav, { type StaffTabId } from "./backoffice/views/StaffTabsNav";
+import {
+  chartMeta,
+  weekdayLabels,
+  navMain,
+  navAdmin,
+  navMeta,
+  menuStatusMeta,
+  customerTierMeta,
+  staffRoleMeta,
+  staffStatusMeta,
+  staffPermissionMeta,
+  rolePermissions,
+  staffShiftDays,
+  inProgressStatuses,
+  orderTypeLabel,
+  ORDER_TYPE_KEYS,
+  orderChannelColors,
+  orderStatusMeta
+} from "./backoffice/constants";
+import {
+  ORDER_BADGE_STORAGE_KEY,
+  CUSTOMER_STORAGE_KEY,
+  readNumberStorage,
+  writeNumberStorage,
+  readJsonStorage,
+  writeJsonStorage
+} from "./backoffice/utils/storage";
+import {
+  DAY_MS,
+  HOUR_MS,
+  toDateInput,
+  formatDate,
+  formatBirthday,
+  isSameDay,
+  formatCurrency,
+  formatRelativeTime,
+  buildBillNo,
+  buildTableLabel,
+  startOfDay
+} from "./backoffice/utils/format";
+import {
+  toMenuItemRecord,
+  sumPaidOrders,
+  buildSalesSeries,
+  buildTrafficDays,
+  buildTrafficMonths,
+  calcOrderTotal,
+  inferOrderStatus,
+  buildMenuDraft,
+  getMenuStockStatus,
+  buildCustomerDraft
+} from "./backoffice/utils/orderHelpers";
+import { buildChangeMeta, buildChartPaths, buildConicGradient } from "./backoffice/utils/chartHelpers";
+import { buildOrdersCsvWithSummary } from "./backoffice/utils/csvExport";
+import { buildShiftRange, rangesOverlap, normalizeShiftPlan } from "./backoffice/utils/shiftHelpers";
+import type {
+  ChartRange,
+  TrafficRange,
+  OrderTab,
+  OrderRecord,
+  OrderStatus,
+  OrderType,
+  OrderItem,
+  MenuItemRecord,
+  MenuDraft,
+  MenuStockFilter,
+  CustomerRecord,
+  CustomerTier,
+  CustomerDraft,
+  ActivityFilter,
+  TopProduct,
+  DonutItem,
+  NavId
+} from "./backoffice/types";
 export default function BackofficePage() {
   const { state, actions } = useApp();
 
@@ -1091,7 +213,7 @@ export default function BackofficePage() {
   const [customerDraft, setCustomerDraft] = useState<CustomerDraft>(() => buildCustomerDraft());
   const [customerFormError, setCustomerFormError] = useState("");
   const [customerNoteDraft, setCustomerNoteDraft] = useState("");
-  const [staffMembers, setStaffMembers] = useState<StaffMember[]>(() => staffMembersSeed);
+  const [staffMembers, setStaffMembers] = useState<StaffMember[]>([]);
   const [staffLoading, setStaffLoading] = useState(false);
   const [staffError, setStaffError] = useState("");
   const [staffQuery, setStaffQuery] = useState("");
@@ -1108,7 +230,19 @@ export default function BackofficePage() {
     phone: "",
     email: "",
     pin: "",
-    status: "active" as StaffStatus
+    status: "active" as StaffStatus,
+    hireDate: "",
+    avatar: "",
+    emergencyName: "",
+    emergencyPhone: "",
+    emergencyRelation: "",
+    salaryType: "monthly" as "hourly" | "daily" | "monthly",
+    hourlyWage: "",
+    dailyWage: "",
+    monthlySalary: "",
+    leaveQuotaSick: "30",
+    leaveQuotaPersonal: "3",
+    leaveQuotaVacation: "6"
   });
   const [staffFormError, setStaffFormError] = useState("");
   const [staffSaving, setStaffSaving] = useState(false);
@@ -1121,23 +255,42 @@ export default function BackofficePage() {
   const [attendanceStatusFilter, setAttendanceStatusFilter] = useState<AttendanceStatus | "all">("all");
   const [attendanceRecords, setAttendanceRecords] = useState<AttendanceRecord[]>([]);
   const [attendanceLoading, setAttendanceLoading] = useState(false);
+  const [leaveRequests, setLeaveRequests] = useState<LeaveRequest[]>([]);
+  const [leaveLoading, setLeaveLoading] = useState(false);
+  const [leaveError, setLeaveError] = useState("");
+  const [leaveFilter, setLeaveFilter] = useState<LeaveRequestStatus | "all">("pending");
+  const [leaveModalOpen, setLeaveModalOpen] = useState(false);
+  const [leaveSaving, setLeaveSaving] = useState(false);
+  const [leaveDraft, setLeaveDraft] = useState({
+    staffId: "",
+    type: "personal" as LeaveType,
+    startDate: "",
+    endDate: "",
+    reason: ""
+  });
+  const [leaveDraftError, setLeaveDraftError] = useState("");
+  const [workHoursRecords, setWorkHoursRecords] = useState<AttendanceRecord[]>([]);
+  const [workHoursLoading, setWorkHoursLoading] = useState(false);
+  const [workHoursError, setWorkHoursError] = useState("");
+  const [staffTab, setStaffTab] = useState<StaffTabId>("today");
+  const [workHoursPreset, setWorkHoursPreset] = useState<"week" | "month" | "custom">("week");
+  const [workHoursStart, setWorkHoursStart] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - d.getDay());
+    return toDateInput(d);
+  });
+  const [workHoursEnd, setWorkHoursEnd] = useState(() => toDateInput(new Date()));
   const [checkInModalOpen, setCheckInModalOpen] = useState(false);
   const [checkInPin, setCheckInPin] = useState("");
   const [checkInError, setCheckInError] = useState("");
   const [checkInStaff, setCheckInStaff] = useState<{ id: string; name: string; role: StaffRoleId } | null>(null);
   const [checkInShift, setCheckInShift] = useState<ShiftSlotId>("");
   const [showStaffPin, setShowStaffPin] = useState(false);
-  const [shiftSlots, setShiftSlots] = useState<ShiftSlot[]>(() => staffShiftSlotsSeed);
-  const [shiftPlan, setShiftPlan] = useState<Record<string, ShiftPlanSlots>>(() => staffShiftPlanSeed);
-  const [shiftMinimum, setShiftMinimum] = useState<Record<ShiftSlotId, number>>(() => staffMinimumPerShiftSeed);
+  const [shiftSlots, setShiftSlots] = useState<ShiftSlot[]>([]);
+  const [shiftPlan, setShiftPlan] = useState<Record<string, ShiftPlanSlots>>({});
+  const [shiftMinimum, setShiftMinimum] = useState<Record<ShiftSlotId, number>>({});
   const [daysOffMode, setDaysOffMode] = useState<DaysOffMode>("auto");
-  const [manualDaysOff, setManualDaysOff] = useState<Record<string, number>>(() => {
-    const defaults: Record<string, number> = {};
-    for (const member of staffMembersSeed) {
-      defaults[member.id] = 2;
-    }
-    return defaults;
-  });
+  const [manualDaysOff, setManualDaysOff] = useState<Record<string, number>>({});
   const [daysOffMin, setDaysOffMin] = useState(1);
   const [daysOffMax, setDaysOffMax] = useState(3);
   const [allowDoubleShift, setAllowDoubleShift] = useState(false);
@@ -1159,6 +312,10 @@ export default function BackofficePage() {
   const [floorTableDraft, setFloorTableDraft] = useState({ id: "", label: "", seats: 4 });
   const [floorTableError, setFloorTableError] = useState("");
   const [printers, setPrinters] = useState<Printer[]>([]);
+
+  // Audit Log State
+  const [auditLogFilter, setAuditLogFilter] = useState("all");
+  const [auditLogSearch, setAuditLogSearch] = useState("");
   const [printerStatuses, setPrinterStatuses] = useState<Record<string, PrinterStatus>>({});
   const [printerMenuOpen, setPrinterMenuOpen] = useState(false);
   const prevNavRef = useRef<NavId | null>(null);
@@ -1220,7 +377,7 @@ export default function BackofficePage() {
       if (!alive) return;
       const errors: string[] = [];
 
-      let nextSlots = staffShiftSlotsSeed;
+      let nextSlots: ShiftSlot[] = [];
       if (staffRes.ok) {
         setStaffMembers(staffRes.data?.staff?.members ?? []);
       } else {
@@ -1229,7 +386,7 @@ export default function BackofficePage() {
 
       if (shiftRes.ok) {
         const shifts = shiftRes.data?.shifts;
-        nextSlots = Array.isArray(shifts?.slots) && shifts.slots.length > 0 ? shifts.slots : staffShiftSlotsSeed;
+        nextSlots = Array.isArray(shifts?.slots) ? shifts.slots : [];
         setShiftSlots(nextSlots);
         setShiftMinimum(shifts?.minimum ?? {});
       } else {
@@ -2002,7 +1159,19 @@ export default function BackofficePage() {
         phone: member.phone,
         email: member.email ?? "",
         pin: member.pin ?? "",
-        status: member.status
+        status: member.status,
+        hireDate: member.hireDate ?? "",
+        avatar: member.avatar ?? "",
+        emergencyName: member.emergencyContact?.name ?? "",
+        emergencyPhone: member.emergencyContact?.phone ?? "",
+        emergencyRelation: member.emergencyContact?.relation ?? "",
+        salaryType: member.salaryType ?? "monthly",
+        hourlyWage: member.hourlyWage != null ? String(member.hourlyWage) : "",
+        dailyWage: member.dailyWage != null ? String(member.dailyWage) : "",
+        monthlySalary: member.monthlySalary != null ? String(member.monthlySalary) : "",
+        leaveQuotaSick: member.leaveQuotaSick != null ? String(member.leaveQuotaSick) : "30",
+        leaveQuotaPersonal: member.leaveQuotaPersonal != null ? String(member.leaveQuotaPersonal) : "3",
+        leaveQuotaVacation: member.leaveQuotaVacation != null ? String(member.leaveQuotaVacation) : "6"
       });
     } else {
       setEditingStaff(null);
@@ -2014,7 +1183,19 @@ export default function BackofficePage() {
         phone: "",
         email: "",
         pin: "",
-        status: "active"
+        status: "active",
+        hireDate: "",
+        avatar: "",
+        emergencyName: "",
+        emergencyPhone: "",
+        emergencyRelation: "",
+        salaryType: "monthly",
+        hourlyWage: "",
+        dailyWage: "",
+        monthlySalary: "",
+        leaveQuotaSick: "30",
+        leaveQuotaPersonal: "3",
+        leaveQuotaVacation: "6"
       });
     }
     setStaffFormError("");
@@ -2038,6 +1219,11 @@ export default function BackofficePage() {
     }
     setStaffSaving(true);
     setStaffFormError("");
+    const toNum = (s: string) => {
+      const n = Number(s);
+      return Number.isFinite(n) && n >= 0 ? n : undefined;
+    };
+    const hasEmergency = staffDraft.emergencyName.trim() || staffDraft.emergencyPhone.trim();
     const memberData = {
       id: editingStaff?.id,
       name: staffDraft.name.trim(),
@@ -2047,7 +1233,21 @@ export default function BackofficePage() {
       phone: staffDraft.phone.trim(),
       email: staffDraft.email.trim(),
       pin: staffDraft.pin.trim(),
-      status: staffDraft.status
+      status: staffDraft.status,
+      hireDate: staffDraft.hireDate || undefined,
+      avatar: staffDraft.avatar.trim(),
+      emergencyContact: hasEmergency ? {
+        name: staffDraft.emergencyName.trim(),
+        phone: staffDraft.emergencyPhone.trim(),
+        relation: staffDraft.emergencyRelation.trim()
+      } : null,
+      salaryType: staffDraft.salaryType,
+      hourlyWage: staffDraft.salaryType === "hourly" ? toNum(staffDraft.hourlyWage) : undefined,
+      dailyWage: staffDraft.salaryType === "daily" ? toNum(staffDraft.dailyWage) : undefined,
+      monthlySalary: staffDraft.salaryType === "monthly" ? toNum(staffDraft.monthlySalary) : undefined,
+      leaveQuotaSick: toNum(staffDraft.leaveQuotaSick),
+      leaveQuotaPersonal: toNum(staffDraft.leaveQuotaPersonal),
+      leaveQuotaVacation: toNum(staffDraft.leaveQuotaVacation)
     };
     const res = await createOrUpdateStaffMember(memberData, performedBy);
     if (!res.ok) {
@@ -2057,8 +1257,10 @@ export default function BackofficePage() {
     }
     if (editingStaff) {
       setStaffMembers((prev) => prev.map((m) => (m.id === res.data.member.id ? res.data.member : m)));
+      actions.appendActivity({ type: "staff_edit", status: "completed", message: `แก้ไขพนักงาน: ${memberData.name}`, actorName: userLabel, role: state.role ?? undefined });
     } else {
       setStaffMembers((prev) => [...prev, res.data.member]);
+      actions.appendActivity({ type: "staff_add", status: "completed", message: `เพิ่มพนักงาน: ${memberData.name}`, actorName: userLabel, role: state.role ?? undefined });
     }
     setStaffSaving(false);
     closeStaffModal();
@@ -2069,6 +1271,7 @@ export default function BackofficePage() {
     const res = await deleteStaffMember(deleteStaffModal.id, performedBy);
     if (res.ok) {
       setStaffMembers((prev) => prev.filter((m) => m.id !== deleteStaffModal.id));
+      actions.appendActivity({ type: "staff_delete", status: "completed", message: `ลบพนักงาน: ${deleteStaffModal.name}`, actorName: userLabel, role: state.role ?? undefined });
     }
     setDeleteStaffModal(null);
   };
@@ -2114,6 +1317,110 @@ export default function BackofficePage() {
     setAttendanceLoading(false);
   }, []);
 
+  const loadLeaveRequests = useCallback(async () => {
+    setLeaveLoading(true);
+    setLeaveError("");
+    const res = await getLeaveRequests();
+    if (res.ok) {
+      setLeaveRequests(res.data.requests);
+    } else {
+      setLeaveError("โหลดคำขอลาไม่สำเร็จ");
+    }
+    setLeaveLoading(false);
+  }, []);
+
+  const openLeaveModal = () => {
+    setLeaveDraft({
+      staffId: staffMembers[0]?.id ?? "",
+      type: "personal",
+      startDate: toDateInput(new Date()),
+      endDate: toDateInput(new Date()),
+      reason: ""
+    });
+    setLeaveDraftError("");
+    setLeaveModalOpen(true);
+  };
+
+  const handleSubmitLeave = async () => {
+    if (!leaveDraft.staffId) {
+      setLeaveDraftError("กรุณาเลือกพนักงาน");
+      return;
+    }
+    if (!leaveDraft.startDate || !leaveDraft.endDate) {
+      setLeaveDraftError("กรุณาเลือกช่วงวันที่");
+      return;
+    }
+    if (new Date(leaveDraft.endDate) < new Date(leaveDraft.startDate)) {
+      setLeaveDraftError("วันสิ้นสุดต้องไม่ก่อนวันเริ่ม");
+      return;
+    }
+    setLeaveSaving(true);
+    const res = await createLeaveRequest({
+      staffId: leaveDraft.staffId,
+      type: leaveDraft.type,
+      startDate: leaveDraft.startDate,
+      endDate: leaveDraft.endDate,
+      reason: leaveDraft.reason.trim(),
+      performedBy: userLabel
+    });
+    setLeaveSaving(false);
+    if (!res.ok) {
+      setLeaveDraftError(res.error === "staff_not_found" ? "ไม่พบพนักงาน" : "บันทึกไม่สำเร็จ");
+      return;
+    }
+    setLeaveRequests((prev) => [res.data.request, ...prev]);
+    setLeaveModalOpen(false);
+  };
+
+  const handleApproveLeave = async (req: LeaveRequest) => {
+    const note = window.prompt(`อนุมัติคำขอลา (${req.days} วัน) - หมายเหตุ (ไม่บังคับ):`, "");
+    if (note === null) return;
+    const res = await reviewLeaveRequest(req.id, "approve", userLabel, note);
+    if (res.ok) {
+      setLeaveRequests((prev) => prev.map((r) => (r.id === req.id ? res.data.request : r)));
+    } else {
+      setLeaveError("อนุมัติไม่สำเร็จ");
+    }
+  };
+
+  const handleRejectLeave = async (req: LeaveRequest) => {
+    const note = window.prompt(`ปฏิเสธคำขอลา (${req.days} วัน) - เหตุผล:`, "");
+    if (note === null) return;
+    const res = await reviewLeaveRequest(req.id, "reject", userLabel, note);
+    if (res.ok) {
+      setLeaveRequests((prev) => prev.map((r) => (r.id === req.id ? res.data.request : r)));
+    } else {
+      setLeaveError("ปฏิเสธไม่สำเร็จ");
+    }
+  };
+
+  const loadWorkHours = useCallback(async () => {
+    setWorkHoursLoading(true);
+    setWorkHoursError("");
+    const res = await getAttendanceRange(workHoursStart, workHoursEnd);
+    if (res.ok) {
+      setWorkHoursRecords(res.data.records);
+    } else {
+      setWorkHoursError("โหลดข้อมูลชั่วโมงทำงานไม่สำเร็จ");
+    }
+    setWorkHoursLoading(false);
+  }, [workHoursStart, workHoursEnd]);
+
+  const handleWorkHoursPresetChange = (preset: "week" | "month" | "custom") => {
+    setWorkHoursPreset(preset);
+    const today = new Date();
+    if (preset === "week") {
+      const start = new Date(today);
+      start.setDate(start.getDate() - start.getDay());
+      setWorkHoursStart(toDateInput(start));
+      setWorkHoursEnd(toDateInput(today));
+    } else if (preset === "month") {
+      const start = new Date(today.getFullYear(), today.getMonth(), 1);
+      setWorkHoursStart(toDateInput(start));
+      setWorkHoursEnd(toDateInput(today));
+    }
+  };
+
   const openCheckInModal = () => {
     setCheckInPin("");
     setCheckInError("");
@@ -2151,6 +1458,41 @@ export default function BackofficePage() {
     const res = await checkOut(staffId, performedBy);
     if (res.ok) {
       await loadAttendance();
+    }
+  };
+
+  const handleStartBreak = async (staffId: string) => {
+    const res = await startBreak(staffId, performedBy);
+    if (res.ok) {
+      await loadAttendance();
+    }
+  };
+
+  const handleEndBreak = async (staffId: string) => {
+    const res = await endBreak(staffId, performedBy);
+    if (res.ok) {
+      await loadAttendance();
+    }
+  };
+
+  const handleOverrideAttendance = async (record: AttendanceRecord) => {
+    const newStatus = window.prompt(
+      `เปลี่ยนสถานะการเข้างานของ ${staffById.get(record.staffId)?.name ?? record.staffId}\n` +
+      `(on_time / late / absent / leave / early_leave):`,
+      record.status
+    );
+    if (!newStatus) return;
+    const valid = ["on_time", "late", "absent", "leave", "early_leave"];
+    if (!valid.includes(newStatus)) {
+      window.alert("สถานะไม่ถูกต้อง");
+      return;
+    }
+    const notes = window.prompt("เหตุผล/หมายเหตุ:", record.notes ?? "") ?? "";
+    const res = await overrideAttendance(record.id, newStatus, notes, userLabel);
+    if (res.ok) {
+      await loadAttendance();
+    } else {
+      window.alert("แก้ไขสถานะไม่สำเร็จ");
     }
   };
 
@@ -2221,9 +1563,17 @@ export default function BackofficePage() {
     }
     if (activeNavId === "staff" && prev !== "staff") {
       loadAttendance();
+      loadLeaveRequests();
+      loadWorkHours();
     }
     prevNavRef.current = activeNavId;
-  }, [activeNavId, latestHistoryTs, loadAttendance]);
+  }, [activeNavId, latestHistoryTs, loadAttendance, loadLeaveRequests, loadWorkHours]);
+
+  useEffect(() => {
+    if (activeNavId === "staff") {
+      loadWorkHours();
+    }
+  }, [workHoursStart, workHoursEnd, activeNavId, loadWorkHours]);
   const historyStartStamp = new Date(`${historyStart}T${historyStartTime || "00:00"}`).getTime();
   const historyEndStamp = new Date(`${historyEnd}T${historyEndTime || "23:59"}`).getTime();
   const safeHistoryStart = Number.isNaN(historyStartStamp) ? 0 : historyStartStamp;
@@ -2485,6 +1835,13 @@ export default function BackofficePage() {
       ? menuCategories
       : [...menuCategories, payload.category];
     actions.setMenuStore({ items: nextItems, categories: nextCategories });
+    
+    if (editingMenu) {
+      actions.appendActivity({ type: "menu_edit", status: "completed", message: `แก้ไขเมนู: ${payload.name}`, actorName: userLabel, role: state.role ?? undefined });
+    } else {
+      actions.appendActivity({ type: "menu_add", status: "completed", message: `เพิ่มเมนู: ${payload.name}`, actorName: userLabel, role: state.role ?? undefined });
+    }
+
     setMenuEditorOpen(false);
     setEditingMenu(null);
     setMenuFormError("");
@@ -2494,6 +1851,8 @@ export default function BackofficePage() {
       menuItem.id === item.id ? { ...menuItem, soldOut: !menuItem.soldOut } : menuItem
     ));
     actions.setMenuStore({ items: nextItems, categories: menuCategories });
+    const statusText = !item.soldOut ? "Sold Out" : "พร้อมขาย";
+    actions.appendActivity({ type: "menu_soldout", status: "completed", message: `เปลี่ยนสถานะ ${item.name} เป็น ${statusText}`, actorName: userLabel, role: state.role ?? undefined });
   };
   const handleAdjustStock = (item: MenuItemRecord) => {
     if (!item.stockTracking) return;
@@ -2504,13 +1863,14 @@ export default function BackofficePage() {
       window.alert("กรุณากรอกจำนวนสต็อกที่ถูกต้อง");
       return;
     }
-    const nextItems = menuItems.map((menuItem) => {
-      if (menuItem.id !== item.id) return menuItem;
-      const nextStock = Math.max(0, menuItem.stock + delta);
-      const nextSoldOut = menuItem.soldOut || nextStock === 0;
-      return { ...menuItem, stock: nextStock, soldOut: nextSoldOut };
+    const reason = window.prompt("เหตุผลในการปรับสต็อก (ไม่บังคับ)", "") ?? undefined;
+    // Route through the stock ledger so the adjustment is recorded as a movement
+    // (single source of truth — keeps Stock reports reconcilable).
+    void actions.recordStockAdjustment(item.id, delta, reason || undefined).then((res) => {
+      if (!res.ok) {
+        window.alert(`ปรับสต็อกไม่สำเร็จ: ${res.error ?? "unknown"}`);
+      }
     });
-    actions.setMenuStore({ items: nextItems, categories: menuCategories });
   };
   const handleAddCategory = () => {
     const value = categoryDraft.trim();
@@ -2520,6 +1880,7 @@ export default function BackofficePage() {
       return;
     }
     actions.setMenuStore({ items: menuItems, categories: [...menuCategories, value] });
+    actions.appendActivity({ type: "category_add", status: "completed", message: `เพิ่มหมวดหมู่: ${value}`, actorName: userLabel, role: state.role ?? undefined });
     setCategoryDraft("");
     setCategoryError("");
   };
@@ -2529,6 +1890,7 @@ export default function BackofficePage() {
       items: menuItems,
       categories: menuCategories.filter((item) => item !== category)
     });
+    actions.appendActivity({ type: "category_delete", status: "completed", message: `ลบหมวดหมู่: ${category}`, actorName: userLabel, role: state.role ?? undefined });
     if (menuCategoryFilter === category) {
       setMenuCategoryFilter("all");
     }
@@ -2631,6 +1993,7 @@ export default function BackofficePage() {
       orders: []
     };
     setCustomers((prev) => [payload, ...prev]);
+    actions.appendActivity({ type: "customer_add", status: "completed", message: `เพิ่มสมาชิกลูกค้า: ${name}`, actorName: userLabel, role: state.role ?? undefined });
     setCustomerModalOpen(false);
     setCustomerFormError("");
   };
@@ -2644,7 +2007,16 @@ export default function BackofficePage() {
     setCustomers((prev) => prev.map((customer) => (
       customer.id === selectedCustomer.id ? { ...customer, notes } : customer
     )));
+    actions.appendActivity({ type: "customer_edit", status: "completed", message: `บันทึกโน้ตลูกค้า: ${selectedCustomer.name}`, actorName: userLabel, role: state.role ?? undefined });
     setSelectedCustomer({ ...selectedCustomer, notes });
+  };
+  const handleDeleteCustomer = () => {
+    if (!selectedCustomer) return;
+    if (confirm(`คุณต้องการลบข้อมูลลูกค้า ${selectedCustomer.name} ใช่หรือไม่?`)) {
+      setCustomers((prev) => prev.filter((c) => c.id !== selectedCustomer.id));
+      actions.appendActivity({ type: "customer_delete", status: "completed", message: `ลบสมาชิกลูกค้า: ${selectedCustomer.name}`, actorName: userLabel, role: state.role ?? undefined });
+      setSelectedCustomer(null);
+    }
   };
   const handleFloorReload = async () => {
     setFloorLoading(true);
@@ -2680,6 +2052,7 @@ export default function BackofficePage() {
     setFloorZoneDraft({ id: "", label: "", count: 0, seats: floorSeatDefault });
     setFloorZoneError("");
     setFloorZoneId(id);
+    actions.appendActivity({ type: "floor_zone_add", status: "completed", message: `เพิ่มโซน: ${label}`, actorName: userLabel, role: state.role ?? undefined });
     await handleFloorReload();
   };
   const handleFloorDeleteZone = async (zoneId: string) => {
@@ -2696,6 +2069,7 @@ export default function BackofficePage() {
       setFloorError(`ลบ${floorZoneLabel}ไม่สำเร็จ`);
       return;
     }
+    actions.appendActivity({ type: "floor_zone_delete", status: "completed", message: `ลบโซน: ${zoneId}`, actorName: userLabel, role: state.role ?? undefined });
     await handleFloorReload();
   };
   const handleFloorBulkCreate = async () => {
@@ -2729,6 +2103,7 @@ export default function BackofficePage() {
     setFloorTableModalOpen(false);
     setFloorTableDraft({ id: "", label: "", seats: floorSeatDefault });
     setFloorTableError("");
+    actions.appendActivity({ type: "floor_table_edit", status: "completed", message: `บันทึกข้อมูลโต๊ะ: ${label}`, actorName: userLabel, role: state.role ?? undefined });
     await handleFloorReload();
   };
   const handleFloorDeleteTable = async (tableId: string) => {
@@ -2744,6 +2119,7 @@ export default function BackofficePage() {
       setFloorError(`ลบ${floorTableLabel}ไม่สำเร็จ`);
       return;
     }
+    actions.appendActivity({ type: "floor_table_delete", status: "completed", message: `ลบโต๊ะ: ${tableId}`, actorName: userLabel, role: state.role ?? undefined });
     await handleFloorReload();
   };
 
@@ -2902,1600 +2278,271 @@ export default function BackofficePage() {
 
             <div className="bo-content">
               {activeNavId === "orders" ? (
-                <>
-                  <section className="bo-panel bo-orders-panel">
-                    <div className="bo-orders-toolbar">
-                      <div className="bo-orders-tabs">
-                        {orderTabs.map((tab) => (
-                          <button
-                            key={tab.id}
-                            type="button"
-                            className={`bo-tab${orderTab === tab.id ? " active" : ""}`}
-                            onClick={() => setOrderTab(tab.id)}
-                          >
-                            <span>{tab.label}</span>
-                            <span className="bo-tab-count">{orderCounts[tab.id]}</span>
-                          </button>
-                        ))}
-                      </div>
-                      <div className="bo-orders-actions">
-                        <span className="bo-live-pill">
-                          <span className="bo-live-dot" aria-hidden="true"></span>
-                          Live
-                        </span>
-                        <button
-                          type="button"
-                          className="bo-btn ghost"
-                          onClick={handleRefreshOrders}
-                        >
-                          รีเฟรช
-                        </button>
-                        <button
-                          type="button"
-                          className="bo-btn"
-                          onClick={handleExportOrders}
-                          disabled={sortedOrders.length === 0}
-                        >
-                          Export CSV
-                        </button>
-                      </div>
-                    </div>
-
-                    {orderTab === "history" ? (
-                      <div className="bo-history-filters">
-                        <div className="bo-history-group">
-                          <span className="bo-history-label">เริ่ม</span>
-                          <input
-                            type="date"
-                            className="bo-history-input"
-                            value={historyStart}
-                            onChange={(e) => setHistoryStart(e.target.value)}
-                          />
-                          <input
-                            type="time"
-                            className="bo-history-input time"
-                            value={historyStartTime}
-                            onChange={(e) => setHistoryStartTime(e.target.value)}
-                          />
-                        </div>
-                        <div className="bo-history-group">
-                          <span className="bo-history-label">สิ้นสุด</span>
-                          <input
-                            type="date"
-                            className="bo-history-input"
-                            value={historyEnd}
-                            onChange={(e) => setHistoryEnd(e.target.value)}
-                          />
-                          <input
-                            type="time"
-                            className="bo-history-input time"
-                            value={historyEndTime}
-                            onChange={(e) => setHistoryEndTime(e.target.value)}
-                          />
-                        </div>
-                        <div className="bo-history-note">
-                          ช่วงที่เลือก {formatDate(rangeStart)} {formatTime(rangeStart)} - {formatDate(rangeEnd)} {formatTime(rangeEnd)}
-                        </div>
-                      </div>
-                    ) : null}
-
-                    <div className="bo-orders-filter-bar">
-                      <div className="bo-filter-group">
-                        <label className="bo-filter-label">สถานะ</label>
-                        <select
-                          className="bo-filter-select"
-                          value={orderStatusFilter}
-                          onChange={(e) => setOrderStatusFilter(e.target.value as OrderStatus | "all")}
-                        >
-                          <option value="all">ทั้งหมด</option>
-                          <option value="COOKING">กำลังปรุง</option>
-                          <option value="READY">พร้อมเสิร์ฟ</option>
-                          <option value="PENDING_PAYMENT">รอชำระเงิน</option>
-                          <option value="PAID">จ่ายแล้ว</option>
-                          <option value="VOID">ยกเลิก</option>
-                        </select>
-                      </div>
-                      <div className="bo-filter-group">
-                        <label className="bo-filter-label">ประเภท</label>
-                        <select
-                          className="bo-filter-select"
-                          value={orderTypeFilter}
-                          onChange={(e) => setOrderTypeFilter(e.target.value as OrderType | "all")}
-                        >
-                          <option value="all">ทั้งหมด</option>
-                          <option value="DINE_IN">ทานที่ร้าน</option>
-                          <option value="TAKEAWAY">กลับบ้าน</option>
-                          <option value="DELIVERY">Delivery</option>
-                        </select>
-                      </div>
-                      <div className="bo-filter-group">
-                        <label className="bo-filter-label">เรียงตาม</label>
-                        <select
-                          className="bo-filter-select"
-                          value={orderSortBy}
-                          onChange={(e) => setOrderSortBy(e.target.value as "createdAt" | "total")}
-                        >
-                          <option value="createdAt">เวลาล่าสุด</option>
-                          <option value="total">ยอดรวมมากสุด</option>
-                        </select>
-                      </div>
-                    </div>
-
-                    <div className="bo-table-wrap">
-                      <table className="bo-table bo-orders-table">
-                        <thead>
-                          <tr>
-                            <th>เลขที่บิล</th>
-                            <th>โต๊ะ / ประเภท</th>
-                            <th className="bo-center">สถานะ</th>
-                            <th className="bo-right">ยอดรวม</th>
-                            <th className="bo-center">เวลาที่สั่ง</th>
-                            <th>พนักงาน</th>
-                            <th className="bo-center">การกระทำ</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {sortedOrders.length === 0 ? (
-                            <tr>
-                              <td colSpan={7} className="bo-empty">ไม่พบออเดอร์ในรายการนี้</td>
-                            </tr>
-                          ) : (
-                            sortedOrders.map((order) => {
-                              const statusMeta = orderStatusMeta[order.status];
-                              return (
-                                <tr key={order.id}>
-                                  <td>
-                                    <div className="bo-order-bill">{order.billNo}</div>
-                                    <div className="bo-order-sub">#{order.id}</div>
-                                  </td>
-                                  <td>
-                                    <div className="bo-order-table">{order.tableLabel}</div>
-                                    <span className={`bo-type-pill ${orderTypeClass[order.orderType]}`}>
-                                      {orderTypeLabel[order.orderType]}
-                                    </span>
-                                  </td>
-                                  <td className="bo-center">
-                                    <span className={`bo-status-pill ${statusMeta.tone}`}>{statusMeta.label}</span>
-                                  </td>
-                                  <td className="bo-right">
-                                    <div className="bo-order-total">{formatCurrency(order.total)}</div>
-                                    {order.status === "VOID" && order.voidReason ? (
-                                      <div className="bo-order-void">{order.voidReason}</div>
-                                    ) : null}
-                                  </td>
-                                  <td className="bo-center">
-                                    <div className="bo-order-time">{formatTime(order.createdAt)}</div>
-                                    <div className="bo-order-sub">{formatDate(order.createdAt)}</div>
-                                  </td>
-                                  <td>
-                                    <div className="bo-order-staff">{order.staff}</div>
-                                    <div className="bo-order-sub">แคชเชียร์ {order.cashier}</div>
-                                  </td>
-                                  <td className="bo-center">
-                                    <div className="bo-order-actions">
-                                      <button
-                                        type="button"
-                                        className="bo-action-btn"
-                                        onClick={() => setSelectedOrder(order)}
-                                      >
-                                        ดูรายละเอียด
-                                      </button>
-                                      <button
-                                        type="button"
-                                        className="bo-action-btn ghost"
-                                        onClick={() => handleReprint(order)}
-                                        disabled={order.status === "VOID"}
-                                      >
-                                        พิมพ์ซ้ำ
-                                      </button>
-                                      <button
-                                        type="button"
-                                        className="bo-action-btn danger"
-                                        onClick={() => handleOpenVoid(order)}
-                                        disabled={!canVoid || order.status === "VOID" || order.source !== "history"}
-                                        title={canVoid ? "ยกเลิกบิล" : "เฉพาะ Supervisor/Owner"}
-                                      >
-                                        ยกเลิกบิล
-                                      </button>
-                                    </div>
-                                  </td>
-                                </tr>
-                              );
-                            })
-                          )}
-                        </tbody>
-                        <tfoot>
-                          {sortedOrders.length > 0 ? (() => {
-                            const summary = calculateOrderSummary(sortedOrders);
-                            return (
-                              <>
-                                <tr className="bo-summary-row">
-                                  <td colSpan={3} className="bo-summary-label">รวมทั้งสิ้น</td>
-                                  <td className="bo-right bo-summary-value">
-                                    <strong>{formatCurrency(summary.totalRevenue)}</strong>
-                                  </td>
-                                  <td className="bo-center bo-summary-value">{summary.totalOrders} บิล</td>
-                                  <td colSpan={2}></td>
-                                </tr>
-                                <tr className="bo-summary-detail-row">
-                                  <td colSpan={7}>
-                                    <div className="bo-summary-details">
-                                      <div className="bo-summary-item">
-                                        <span className="bo-summary-stat-label">ค่าเฉลี่ย</span>
-                                        <span className="bo-summary-stat-value">{formatCurrency(summary.averageOrderValue)}</span>
-                                      </div>
-                                      <div className="bo-summary-item">
-                                        <span className="bo-summary-stat-label">ทานที่ร้าน</span>
-                                        <span className="bo-summary-stat-value">{summary.dineInCount}</span>
-                                      </div>
-                                      <div className="bo-summary-item">
-                                        <span className="bo-summary-stat-label">กลับบ้าน</span>
-                                        <span className="bo-summary-stat-value">{summary.takeawayCount}</span>
-                                      </div>
-                                      <div className="bo-summary-item">
-                                        <span className="bo-summary-stat-label">Delivery</span>
-                                        <span className="bo-summary-stat-value">{summary.deliveryCount}</span>
-                                      </div>
-                                      <div className="bo-summary-item">
-                                        <span className="bo-summary-stat-label">จ่ายแล้ว</span>
-                                        <span className="bo-summary-stat-value success">{summary.paidOrders}</span>
-                                      </div>
-                                      <div className="bo-summary-item">
-                                        <span className="bo-summary-stat-label">รอชำระ</span>
-                                        <span className="bo-summary-stat-value pending">{summary.pendingPaymentOrders}</span>
-                                      </div>
-                                      <div className="bo-summary-item">
-                                        <span className="bo-summary-stat-label">ยกเลิก</span>
-                                        <span className="bo-summary-stat-value danger">{summary.voidOrders}</span>
-                                      </div>
-                                    </div>
-                                  </td>
-                                </tr>
-                              </>
-                            );
-                          })() : null}
-                        </tfoot>
-                      </table>
-                    </div>
-
-                    {!canVoid ? (
-                      <div className="bo-orders-note">* ยกเลิกบิลได้เฉพาะ Supervisor/Owner</div>
-                    ) : null}
-                  </section>
-                </>
+                <OrdersView
+                  orderTab={orderTab}
+                  onOrderTabChange={setOrderTab}
+                  orderCounts={orderCounts}
+                  sortedOrders={sortedOrders}
+                  onRefreshOrders={handleRefreshOrders}
+                  onExportOrders={handleExportOrders}
+                  historyStart={historyStart}
+                  onHistoryStartChange={setHistoryStart}
+                  historyStartTime={historyStartTime}
+                  onHistoryStartTimeChange={setHistoryStartTime}
+                  historyEnd={historyEnd}
+                  onHistoryEndChange={setHistoryEnd}
+                  historyEndTime={historyEndTime}
+                  onHistoryEndTimeChange={setHistoryEndTime}
+                  rangeStart={rangeStart}
+                  rangeEnd={rangeEnd}
+                  orderStatusFilter={orderStatusFilter}
+                  onOrderStatusFilterChange={setOrderStatusFilter}
+                  orderTypeFilter={orderTypeFilter}
+                  onOrderTypeFilterChange={setOrderTypeFilter}
+                  orderSortBy={orderSortBy}
+                  onOrderSortByChange={setOrderSortBy}
+                  onSelectOrder={setSelectedOrder}
+                  onReprint={handleReprint}
+                  onOpenVoid={handleOpenVoid}
+                  canVoid={canVoid}
+                />
               ) : activeNavId === "menu" ? (
-                <>
-                  <section className="bo-panel bo-menu-panel">
-                    <div className="bo-menu-header">
-                      <div>
-                        <div className="bo-panel-title">เมนู & สินค้า</div>
-                        <div className="bo-panel-sub">จัดการรายการอาหาร ราคา หมวดหมู่ และสต็อก</div>
-                      </div>
-                      <div className="bo-menu-actions">
-                        <button
-                          type="button"
-                          className="bo-btn ghost"
-                          onClick={() => setCategoryModalOpen(true)}
-                        >
-                          จัดการหมวดหมู่
-                        </button>
-                        <button type="button" className="bo-btn" onClick={openNewMenu}>
-                          + เพิ่มเมนูใหม่
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="bo-menu-filters">
-                      <div className="bo-filter-group">
-                        <span className="bo-filter-label">หมวดหมู่</span>
-                        <select
-                          className="bo-select"
-                          value={menuCategoryFilter}
-                          onChange={(e) => setMenuCategoryFilter(e.target.value)}
-                        >
-                          <option value="all">ทั้งหมด</option>
-                          {menuCategories.map((category) => (
-                            <option key={category} value={category}>{category}</option>
-                          ))}
-                        </select>
-                      </div>
-                      <div className="bo-filter-group">
-                        <span className="bo-filter-label">สถานะสต็อก</span>
-                        <select
-                          className="bo-select"
-                          value={menuStockFilter}
-                          onChange={(e) => setMenuStockFilter(e.target.value as MenuStockFilter)}
-                        >
-                          {menuStockFilters.map((filter) => (
-                            <option key={filter.id} value={filter.id}>{filter.label}</option>
-                          ))}
-                        </select>
-                      </div>
-                      <div className="bo-menu-summary">
-                        พบ {sortedMenuItems.length} รายการ • ขายแล้ว {totalSoldQty} จาน • ใกล้หมด {lowStockCount} รายการ
-                      </div>
-                    </div>
-
-                    <div className="bo-table-wrap">
-                      <table className="bo-table bo-menu-table">
-                        <thead>
-                          <tr>
-                            <th>เมนู</th>
-                            <th>หมวดหมู่</th>
-                            <th className="bo-right">ราคา</th>
-                            <th className="bo-center">ขายวันนี้</th>
-                            <th className="bo-center">สต็อก</th>
-                            <th className="bo-center">สถานะ</th>
-                            <th className="bo-center">Modifiers</th>
-                            <th className="bo-center">การกระทำ</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {sortedMenuItems.length === 0 ? (
-                            <tr>
-                              <td colSpan={8} className="bo-empty">
-                                {menuLoading ? "กำลังโหลดเมนู..." : menuError || "ไม่พบเมนูที่ตรงกับตัวกรอง"}
-                              </td>
-                            </tr>
-                          ) : (
-                            sortedMenuItems.map((item) => {
-                              const status = getMenuStockStatus(item);
-                              const meta = menuStatusMeta[status];
-                              const salesEntry = menuSales.get(item.id);
-                              return (
-                                <tr key={item.id}>
-                                  <td>
-                                    <div className="bo-product">
-                                      <div className="bo-product-icon">{item.image}</div>
-                                      <div>
-                                        <div className="bo-product-name">{item.name}</div>
-                                        <div className="bo-product-sub">{item.desc}</div>
-                                      </div>
-                                    </div>
-                                  </td>
-                                  <td>{item.category}</td>
-                                  <td className="bo-right">{formatCurrency(item.priceInclVat)}</td>
-                                  <td className="bo-center">{salesEntry?.qty ?? 0}</td>
-                                  <td className="bo-center">
-                                    {item.stockTracking ? (
-                                      <div className="bo-menu-stock">
-                                        <div className="bo-menu-stock-value">{item.stock}</div>
-                                        <div className="bo-menu-stock-sub">Low {item.lowStock}</div>
-                                      </div>
-                                    ) : (
-                                      <span className="bo-menu-stock-off">ไม่ตัดสต็อก</span>
-                                    )}
-                                  </td>
-                                  <td className="bo-center">
-                                    <span className={`bo-menu-status ${meta.tone}`}>{meta.label}</span>
-                                  </td>
-                                  <td className="bo-center">
-                                    {item.modifiers.length > 0 ? `${item.modifiers.length} กลุ่ม` : "ไม่มี"}
-                                  </td>
-                                  <td className="bo-center">
-                                    <div className="bo-order-actions">
-                                      <button
-                                        type="button"
-                                        className="bo-action-btn"
-                                        onClick={() => openEditMenu(item)}
-                                      >
-                                        แก้ไข
-                                      </button>
-                                      <button
-                                        type="button"
-                                        className="bo-action-btn ghost"
-                                        onClick={() => handleAdjustStock(item)}
-                                        disabled={!item.stockTracking}
-                                      >
-                                        ปรับสต็อก
-                                      </button>
-                                      <button
-                                        type="button"
-                                        className="bo-action-btn ghost"
-                                        onClick={() => handleToggleSoldOut(item)}
-                                      >
-                                        {item.soldOut ? "เปิดขาย" : "ปิดขายวันนี้"}
-                                      </button>
-                                    </div>
-                                  </td>
-                                </tr>
-                              );
-                            })
-                          )}
-                        </tbody>
-                      </table>
-                    </div>
-                  </section>
-                </>
+                <MenuView
+                  menuCategories={menuCategories}
+                  menuLoading={menuLoading}
+                  menuError={menuError}
+                  menuCategoryFilter={menuCategoryFilter}
+                  onMenuCategoryFilterChange={setMenuCategoryFilter}
+                  menuStockFilter={menuStockFilter}
+                  onMenuStockFilterChange={setMenuStockFilter}
+                  sortedMenuItems={sortedMenuItems}
+                  menuSales={menuSales}
+                  totalSoldQty={totalSoldQty}
+                  lowStockCount={lowStockCount}
+                  onOpenCategoryModal={() => setCategoryModalOpen(true)}
+                  onOpenNewMenu={openNewMenu}
+                  onOpenEditMenu={openEditMenu}
+                  onAdjustStock={handleAdjustStock}
+                  onToggleSoldOut={handleToggleSoldOut}
+                />
+              ) : activeNavId === "stock" ? (
+                <StockView
+                  performedBy={state.staffId ?? state.role ?? "system"}
+                  canAdjust={canAdjustStock}
+                />
               ) : activeNavId === "crm" ? (
-                <>
-                  <section className="bo-panel bo-crm-panel">
-                    <div className="bo-crm-header">
-                      <div>
-                        <div className="bo-panel-title">ลูกค้า (CRM)</div>
-                        <div className="bo-panel-sub">จัดการสมาชิกและลูกค้า เพื่อทำโปรโมชันหรือสะสมคะแนน</div>
-                      </div>
-                      <button type="button" className="bo-btn" onClick={openCustomerModal}>
-                        + เพิ่มลูกค้าใหม่
-                      </button>
-                    </div>
-
-                    <div className="bo-crm-toolbar">
-                      <div className="bo-crm-search">
-                        <svg viewBox="0 0 24 24" className="bo-search-icon" aria-hidden="true">
-                          <circle cx="11" cy="11" r="7" stroke="currentColor" strokeWidth="2" fill="none" />
-                          <line x1="16.5" y1="16.5" x2="21" y2="21" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-                        </svg>
-                        <input
-                          type="text"
-                          placeholder="ค้นหาชื่อ, เบอร์โทร, อีเมล"
-                          value={crmQuery}
-                          onChange={(event) => setCrmQuery(event.target.value)}
-                        />
-                      </div>
-                      <div className="bo-crm-summary">พบ {sortedCustomers.length} สมาชิก</div>
-                    </div>
-
-                    <div className="bo-table-wrap">
-                      <table className="bo-table bo-crm-table">
-                        <thead>
-                          <tr>
-                            <th>รหัสสมาชิก</th>
-                            <th>ชื่อลูกค้า</th>
-                            <th>เบอร์โทรศัพท์</th>
-                            <th className="bo-right">ยอดใช้จ่ายสะสม</th>
-                            <th className="bo-center">ใช้งานล่าสุด</th>
-                            <th className="bo-center">ระดับสมาชิก</th>
-                            <th className="bo-center">การกระทำ</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {sortedCustomers.length === 0 ? (
-                            <tr>
-                              <td colSpan={7} className="bo-empty">ไม่พบลูกค้าที่ค้นหา</td>
-                            </tr>
-                          ) : (
-                            sortedCustomers.map((customer) => {
-                              const tierMeta = customerTierMeta[customer.tier];
-                              const customerCode = customer.code ?? "00000000";
-                              return (
-                                <tr key={customer.id}>
-                                  <td>
-                                    <div className="bo-crm-code-cell">
-                                      <div className="bo-crm-barcode-mini" dangerouslySetInnerHTML={{ __html: generateBarcodeSVG(customerCode, 24, 1) }} />
-                                      <span className="bo-crm-code-text">{customerCode}</span>
-                                    </div>
-                                  </td>
-                                  <td>
-                                    <div className="bo-crm-name">{customer.name}</div>
-                                    <div className="bo-order-sub">{customer.email || "-"}</div>
-                                  </td>
-                                  <td>{customer.phone}</td>
-                                  <td className="bo-right">{formatCurrency(customer.totalSpent)}</td>
-                                  <td className="bo-center">
-                                    <div className="bo-order-time">{formatTime(customer.lastVisit)}</div>
-                                    <div className="bo-order-sub">{formatDate(customer.lastVisit)}</div>
-                                  </td>
-                                  <td className="bo-center">
-                                    <span className={`bo-tier-pill ${tierMeta.tone}`}>{tierMeta.label}</span>
-                                  </td>
-                                  <td className="bo-center">
-                                    <button
-                                      type="button"
-                                      className="bo-action-btn"
-                                      onClick={() => openCustomerProfile(customer)}
-                                    >
-                                      ดูโปรไฟล์
-                                    </button>
-                                  </td>
-                                </tr>
-                              );
-                            })
-                          )}
-                        </tbody>
-                      </table>
-                    </div>
-                  </section>
-                </>
+                <CrmView
+                  crmQuery={crmQuery}
+                  onCrmQueryChange={setCrmQuery}
+                  sortedCustomers={sortedCustomers}
+                  onOpenCustomerModal={openCustomerModal}
+                  onOpenCustomerProfile={openCustomerProfile}
+                />
               ) : activeNavId === "staff" ? (
                 <>
-                  <section className="bo-panel bo-staff-panel">
-                    <div className="bo-staff-header">
-                      <div>
-                        <div className="bo-panel-title">พนักงาน</div>
-                        <div className="bo-panel-sub">จัดการสิทธิ์และการเข้างานของทีม</div>
-                      </div>
-                      <div className="bo-panel-actions">
-                        <button type="button" className="bo-btn ghost">ส่งออก</button>
-                        <button type="button" className="bo-btn" onClick={() => openStaffModal()}>+ เพิ่มพนักงาน</button>
-                      </div>
-                    </div>
-                    <div className="bo-staff-metrics">
-                      <div className="bo-staff-metric">
-                        <div>
-                          <div className="bo-staff-metric-label">พนักงานทั้งหมด</div>
-                          <div className="bo-staff-metric-value">{staffMembers.length}</div>
-                        </div>
-                        <div className="bo-staff-metric-sub">Active {activeStaffCount}</div>
-                      </div>
-                      <div className="bo-staff-metric">
-                        <div>
-                          <div className="bo-staff-metric-label">เช็คอินแล้ว</div>
-                          <div className="bo-staff-metric-value">{checkedInCount}</div>
-                        </div>
-                        <div className="bo-staff-metric-sub">รอเช็คอิน {missingCheckInCount}</div>
-                      </div>
-                      <div className="bo-staff-metric">
-                        <div>
-                          <div className="bo-staff-metric-label">ตรงเวลา</div>
-                          <div className="bo-staff-metric-value">{attendanceSummary.on_time}</div>
-                        </div>
-                        <div className="bo-staff-metric-sub">สาย {attendanceSummary.late}</div>
-                      </div>
-                      <div className="bo-staff-metric">
-                        <div>
-                          <div className="bo-staff-metric-label">ขาด/ลา</div>
-                          <div className="bo-staff-metric-value">
-                            {attendanceSummary.absent + attendanceSummary.leave}
-                          </div>
-                        </div>
-                        <div className="bo-staff-metric-sub">ขาด {attendanceSummary.absent} • ลา {attendanceSummary.leave}</div>
-                      </div>
-                    </div>
-                    {staffError ? <div className="bo-error">{staffError}</div> : null}
-                    {staffLoading ? <div className="bo-empty">กำลังโหลดข้อมูลพนักงาน...</div> : null}
-                  </section>
-
-                  <div className="bo-grid bo-grid-3">
-                    <section className="bo-panel bo-span-2 bo-staff-table-panel">
-                      <div className="bo-panel-header">
-                        <div>
-                          <div className="bo-panel-title">รายชื่อพนักงาน</div>
-                          <div className="bo-panel-sub">ค้นหาและจัดการสิทธิ์รายบุคคล</div>
-                        </div>
-                      </div>
-                      <div className="bo-staff-toolbar">
-                        <div className="bo-staff-search">
-                          <svg viewBox="0 0 24 24" className="bo-search-icon" aria-hidden="true">
-                            <circle cx="11" cy="11" r="7" stroke="currentColor" strokeWidth="2" fill="none" />
-                            <line x1="16.5" y1="16.5" x2="21" y2="21" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-                          </svg>
-                          <input
-                            type="text"
-                            placeholder="ค้นหาชื่อ, เบอร์โทร, ชื่อเล่น"
-                            value={staffQuery}
-                            onChange={(event) => setStaffQuery(event.target.value)}
-                          />
-                        </div>
-                        <div className="bo-filter-group">
-                          <span className="bo-filter-label">บทบาท</span>
-                          <select
-                            className="bo-filter-select"
-                            value={staffRoleFilter}
-                            onChange={(event) => setStaffRoleFilter(event.target.value as StaffRoleId | "all")}
-                          >
-                            <option value="all">ทั้งหมด</option>
-                            {staffRoleOptions.map((role) => (
-                              <option key={role} value={role}>{staffRoleMeta[role].label}</option>
-                            ))}
-                          </select>
-                        </div>
-                        <div className="bo-filter-group">
-                          <span className="bo-filter-label">ทีม</span>
-                          <select
-                            className="bo-filter-select"
-                            value={staffTeamFilter}
-                            onChange={(event) => setStaffTeamFilter(event.target.value)}
-                          >
-                            <option value="all">ทั้งหมด</option>
-                            {staffTeams.map((team) => (
-                              <option key={team} value={team}>{team}</option>
-                            ))}
-                          </select>
-                        </div>
-                        <div className="bo-filter-group">
-                          <span className="bo-filter-label">สถานะ</span>
-                          <select
-                            className="bo-filter-select"
-                            value={staffStatusFilter}
-                            onChange={(event) => setStaffStatusFilter(event.target.value as StaffStatus | "all")}
-                          >
-                            <option value="all">ทั้งหมด</option>
-                            {Object.keys(staffStatusMeta).map((status) => (
-                              <option key={status} value={status}>{staffStatusMeta[status as StaffStatus].label}</option>
-                            ))}
-                          </select>
-                        </div>
-                      </div>
-                      <div className="bo-table-wrap">
-                        <table className="bo-table bo-staff-table">
-                          <thead>
-                            <tr>
-                              <th>พนักงาน</th>
-                              <th>บทบาท</th>
-                              <th>ทีม</th>
-                              <th className="bo-center">สถานะ</th>
-                              <th className="bo-center">ล่าสุดออนไลน์</th>
-                              <th className="bo-center">การกระทำ</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {filteredStaffMembers.length === 0 ? (
-                              <tr>
-                                <td colSpan={6} className="bo-empty">ไม่พบพนักงานที่ตรงกับตัวกรอง</td>
-                              </tr>
-                            ) : (
-                              filteredStaffMembers.map((member) => {
-                                const roleMeta = staffRoleMeta[member.role];
-                                const statusMeta = staffStatusMeta[member.status];
-                                return (
-                                  <tr key={member.id}>
-                                    <td>
-                                      <div className="bo-staff-name">{member.name}</div>
-                                      <div className="bo-staff-meta">
-                                        {member.nickname ? `(${member.nickname}) • ` : ""}{member.phone}
-                                      </div>
-                                    </td>
-                                    <td>
-                                      <span className={`bo-role-pill ${roleMeta.tone}`}>{roleMeta.label}</span>
-                                    </td>
-                                    <td>{member.team}</td>
-                                    <td className="bo-center">
-                                      <span className={`bo-staff-pill ${statusMeta.tone}`}>{statusMeta.label}</span>
-                                    </td>
-                                    <td className="bo-center">{formatLastSeen(member.lastSeenMinutes)}</td>
-                                    <td className="bo-center">
-                                      <div className="bo-order-actions">
-                                        <button type="button" className="bo-action-btn" onClick={() => openStaffModal(member)}>แก้ไข</button>
-                                        <button type="button" className="bo-action-btn ghost" onClick={() => openPermissionModal(member)}>ปรับสิทธิ์</button>
-                                        <button type="button" className="bo-action-btn danger" onClick={() => setDeleteStaffModal(member)}>ลบ</button>
-                                      </div>
-                                    </td>
-                                  </tr>
-                                );
-                              })
-                            )}
-                          </tbody>
-                        </table>
-                      </div>
-                    </section>
-
-                    <section className="bo-panel bo-staff-permission-panel">
-                      <div>
-                        <div className="bo-panel-title">สิทธิ์การเข้าถึง</div>
-                        <div className="bo-panel-sub">กำหนดสิทธิ์ตามบทบาทและปรับเฉพาะราย</div>
-                      </div>
-                      <div className="bo-table-wrap">
-                        <table className="bo-table bo-permission-table">
-                          <thead>
-                            <tr>
-                              <th>สิทธิ์</th>
-                              {staffRoleOptions.map((role) => (
-                                <th key={role} className="bo-center">{staffRoleMeta[role].label}</th>
-                              ))}
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {staffPermissionMeta.map((permission) => (
-                              <tr key={permission.id}>
-                                <td>{permission.label}</td>
-                                {staffRoleOptions.map((role) => {
-                                  const allowed = rolePermissions[role].includes(permission.id);
-                                  return (
-                                    <td key={`${permission.id}-${role}`} className="bo-center">
-                                      <span className={`bo-permission-flag ${allowed ? "allowed" : "denied"}`}>
-                                        {allowed ? "✓" : "–"}
-                                      </span>
-                                    </td>
-                                  );
-                                })}
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                      <div className="bo-staff-note">
-                        * ปรับสิทธิ์รายคนได้จากปุ่ม “ปรับสิทธิ์” ในตารางพนักงาน
-                      </div>
-                    </section>
+                <div className="bo-staff-header-bar">
+                  <div>
+                    <div className="bo-panel-title">พนักงาน</div>
+                    <div className="bo-panel-sub">จัดการสิทธิ์และการเข้างานของทีม</div>
                   </div>
-
-                  <section className="bo-panel bo-staff-attendance">
-                    <div className="bo-panel-header">
-                      <div>
-                        <div className="bo-panel-title">การเข้างานวันนี้</div>
-                        <div className="bo-panel-sub">ติดตามการเช็คอินและสถานะรายกะ {attendanceLoading && "(กำลังโหลด...)"}</div>
-                      </div>
-                      <div className="bo-panel-actions">
-                        <button type="button" className="bo-btn ghost" onClick={loadAttendance}>รีเฟรช</button>
-                        <button type="button" className="bo-btn" onClick={openCheckInModal}>เช็คอิน</button>
-                      </div>
-                    </div>
-                    <div className="bo-attendance-summary">
-                      <span className="bo-attendance-pill success">ตรงเวลา {attendanceSummary.on_time}</span>
-                      <span className="bo-attendance-pill warning">สาย {attendanceSummary.late}</span>
-                      <span className="bo-attendance-pill danger">ขาด {attendanceSummary.absent}</span>
-                      <span className="bo-attendance-pill neutral">ลา {attendanceSummary.leave}</span>
-                    </div>
-                    <div className="bo-staff-toolbar">
-                      <div className="bo-filter-group">
-                        <span className="bo-filter-label">กะ</span>
-                        <select
-                          className="bo-filter-select"
-                          value={attendanceShiftFilter}
-                          onChange={(event) => setAttendanceShiftFilter(event.target.value as ShiftSlotId | "all")}
-                        >
-                          <option value="all">ทั้งหมด</option>
-                          {shiftSlots.map((slot) => (
-                            <option key={slot.id} value={slot.id}>{slot.label}</option>
-                          ))}
-                        </select>
-                      </div>
-                      <div className="bo-filter-group">
-                        <span className="bo-filter-label">สถานะ</span>
-                        <select
-                          className="bo-filter-select"
-                          value={attendanceStatusFilter}
-                          onChange={(event) => setAttendanceStatusFilter(event.target.value as AttendanceStatus | "all")}
-                        >
-                          <option value="all">ทั้งหมด</option>
-                          {Object.keys(attendanceStatusMeta).map((status) => (
-                            <option key={status} value={status}>{attendanceStatusMeta[status as AttendanceStatus].label}</option>
-                          ))}
-                        </select>
-                      </div>
-                    </div>
-                    <div className="bo-table-wrap">
-                      <table className="bo-table bo-attendance-table">
-                        <thead>
-                          <tr>
-                            <th>พนักงาน</th>
-                            <th>กะ</th>
-                            <th className="bo-center">เวลาเข้างาน</th>
-                            <th className="bo-center">เวลาออก</th>
-                            <th className="bo-center">สถานะ</th>
-                            <th>หมายเหตุ</th>
-                            <th className="bo-center">การกระทำ</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {filteredAttendanceRecords.length === 0 ? (
-                            <tr>
-                              <td colSpan={7} className="bo-empty">{attendanceLoading ? "กำลังโหลด..." : "ไม่พบข้อมูลการเข้างาน"}</td>
-                            </tr>
-                          ) : (
-                            filteredAttendanceRecords.map((record) => {
-                              const staff = staffById.get(record.staffId);
-                              const shift = shiftSlotById.get(record.shiftId);
-                              const statusMeta = attendanceStatusMeta[record.status];
-                              const shiftTime = shift ? `${shift.start} - ${shift.end}` : "-";
-                              const checkInTime = record.checkIn ? new Date(record.checkIn).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" }) : record.scheduledStart;
-                              const checkOutTime = record.checkOut ? new Date(record.checkOut).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" }) : record.scheduledEnd;
-                              const canCheckOut = record.checkIn && !record.checkOut;
-                              return (
-                                <tr key={record.id}>
-                                  <td>
-                                    <div className="bo-staff-name">{staff?.name ?? "-"}</div>
-                                    <div className="bo-staff-meta">{staff?.team ?? "-"}</div>
-                                  </td>
-                                  <td>
-                                    <div className="bo-shift-title">{shift?.label ?? "-"}</div>
-                                    <div className="bo-staff-meta">{shiftTime}</div>
-                                  </td>
-                                  <td className="bo-center">{checkInTime || "-"}</td>
-                                  <td className="bo-center">{checkOutTime || "-"}</td>
-                                  <td className="bo-center">
-                                    <span className={`bo-attendance-pill ${statusMeta.tone}`}>{statusMeta.label}</span>
-                                  </td>
-                                  <td>{record.notes || "-"}</td>
-                                  <td className="bo-center">
-                                    {canCheckOut && (
-                                      <button
-                                        type="button"
-                                        className="bo-action-btn"
-                                        onClick={() => handleCheckOut(record.staffId)}
-                                      >
-                                        เช็คเอาท์
-                                      </button>
-                                    )}
-                                  </td>
-                                </tr>
-                              );
-                            })
-                          )}
-                        </tbody>
-                      </table>
-                    </div>
-                  </section>
-
-                  <section className="bo-panel bo-staff-schedule">
-                    <div className="bo-panel-header">
-                      <div>
-                        <div className="bo-panel-title">วางแผนการทำงานรายสัปดาห์</div>
-                        <div className="bo-panel-sub">กำหนดคนต่อกะและติดตามช่องว่างของทีม</div>
-                      </div>
-                      <div className="bo-panel-actions">
-                        <button type="button" className="bo-btn ghost">คัดลอกสัปดาห์ก่อน</button>
-                        <button type="button" className="bo-btn ghost" onClick={autoFillSchedule}>เติมอัตโนมัติ</button>
-                        <button
-                          type="button"
-                          className="bo-btn"
-                          onClick={handleSaveSchedule}
-                          disabled={scheduleSaving || scheduleIssues.errors.length > 0}
-                        >
-                          {scheduleSaving ? "กำลังบันทึก..." : "บันทึกแผนกะ"}
-                        </button>
-                      </div>
-                    </div>
-                    <div className="bo-shift-editor">
-                      <div>
-                        <div className="bo-panel-title">ตั้งค่ากะ</div>
-                        <div className="bo-panel-sub">แก้ไขชื่อ เวลา และจำนวนขั้นต่ำต่อกะ</div>
-                      </div>
-                      <div className="bo-shift-editor-grid">
-                        {shiftSlots.map((slot) => {
-                          const minRequired = shiftMinimum[slot.id] ?? 0;
-                          return (
-                            <div key={slot.id} className="bo-shift-edit-row">
-                              <input
-                                type="text"
-                                className="bo-shift-input"
-                                value={slot.label}
-                                onChange={(event) => updateShiftSlot(slot.id, { label: event.target.value })}
-                                placeholder="ชื่อกะ"
-                              />
-                              <input
-                                type="time"
-                                className="bo-shift-time"
-                                value={slot.start}
-                                onChange={(event) => updateShiftSlot(slot.id, { start: event.target.value })}
-                              />
-                              <span className="bo-shift-sep">-</span>
-                              <input
-                                type="time"
-                                className="bo-shift-time"
-                                value={slot.end}
-                                onChange={(event) => updateShiftSlot(slot.id, { end: event.target.value })}
-                              />
-                              <div className="bo-shift-min">
-                                <span className="bo-staff-meta">ขั้นต่ำ</span>
-                                <input
-                                  type="number"
-                                  min="0"
-                                  value={minRequired}
-                                  onChange={(event) => {
-                                    const value = Number(event.target.value);
-                                    setShiftMinimum((prev) => ({ ...prev, [slot.id]: Number.isFinite(value) ? value : 0 }));
-                                  }}
-                                />
-                              </div>
-                              <button
-                                type="button"
-                                className="bo-action-btn danger"
-                                onClick={() => handleRemoveShiftSlot(slot.id)}
-                                disabled={shiftSlots.length <= 1}
-                              >
-                                ลบกะ
-                              </button>
-                            </div>
-                          );
-                        })}
-                        <button type="button" className="bo-btn ghost" onClick={handleAddShiftSlot}>
-                          + เพิ่มกะ
-                        </button>
-                      </div>
-                    </div>
-                    <div className="bo-shift-note">
-                      ตั้งค่าเป้าหมายขั้นต่ำต่อกะ: {shiftMinimumSummary || "-"}
-                    </div>
-                    <div className="bo-shift-alerts">
-                      {scheduleAlert ? (
-                        <div className="bo-shift-alert error">{scheduleAlert}</div>
-                      ) : null}
-                      {scheduleIssues.errors.length > 0 ? (
-                        <div className="bo-shift-alert error">
-                          <div className="bo-shift-alert-title">ข้อผิดพลาด {scheduleIssues.errors.length} รายการ</div>
-                          <ul>
-                            {scheduleIssues.errors.slice(0, 5).map((item, index) => (
-                              <li key={`schedule-error-${index}`}>{item}</li>
-                            ))}
-                          </ul>
-                          {scheduleIssues.errors.length > 5 ? (
-                            <div className="bo-shift-alert-more">และอีก {scheduleIssues.errors.length - 5} รายการ</div>
-                          ) : null}
-                        </div>
-                      ) : null}
-                      {scheduleIssues.warnings.length > 0 ? (
-                        <div className="bo-shift-alert warning">
-                          <div className="bo-shift-alert-title">คำเตือน {scheduleIssues.warnings.length} รายการ</div>
-                          <ul>
-                            {scheduleIssues.warnings.slice(0, 5).map((item, index) => (
-                              <li key={`schedule-warning-${index}`}>{item}</li>
-                            ))}
-                          </ul>
-                          {scheduleIssues.warnings.length > 5 ? (
-                            <div className="bo-shift-alert-more">และอีก {scheduleIssues.warnings.length - 5} รายการ</div>
-                          ) : null}
-                        </div>
-                      ) : null}
-                      {scheduleSaveNote ? (
-                        <div className="bo-shift-alert success">{scheduleSaveNote}</div>
-                      ) : null}
-                    </div>
-                    <div className="bo-shift-wrap">
-                      <div className="bo-shift-grid">
-                        <div className="bo-shift-head">กะ/วัน</div>
-                        {staffShiftDays.map((day) => (
-                          <div key={day} className="bo-shift-head">{day}</div>
-                        ))}
-                        {shiftSlots.map((slot) => (
-                          <div key={slot.id} className="bo-shift-row">
-                            <div className="bo-shift-slot">
-                              <div className="bo-shift-title">{slot.label}</div>
-                              <div className="bo-staff-meta">{slot.start} - {slot.end}</div>
-                            </div>
-                            {staffShiftDays.map((day) => {
-                              const plan = shiftPlan[day]?.[slot.id] ?? [];
-                              const required = shiftMinimum[slot.id] ?? 0;
-                              const gap = Math.max(0, required - plan.length);
-                              const availableStaff = staffMembers
-                                .filter((member) => !plan.includes(member.id) && canAssignStaffToSlot(day, slot.id, member.id))
-                                .sort((a, b) => {
-                                  const aWork = workloadByStaff.get(a.id);
-                                  const bWork = workloadByStaff.get(b.id);
-                                  const shiftDiff = (aWork?.shifts ?? 0) - (bWork?.shifts ?? 0);
-                                  if (shiftDiff !== 0) return shiftDiff;
-                                  const hourDiff = (aWork?.hours ?? 0) - (bWork?.hours ?? 0);
-                                  if (hourDiff !== 0) return hourDiff;
-                                  return a.name.localeCompare(b.name);
-                                });
-                              return (
-                                <div
-                                  key={`${slot.id}-${day}`}
-                                  className={`bo-shift-cell${gap >= 2 ? " is-critical" : gap === 1 ? " is-gap" : ""}`}
-                                >
-                                  <div className="bo-shift-names">
-                                    {plan.length === 0 ? (
-                                      <span className="bo-shift-empty">ยังว่าง</span>
-                                    ) : (
-                                      plan.map((staffId) => {
-                                        const staff = staffById.get(staffId);
-                                        return (
-                                          <span key={`${slot.id}-${day}-${staffId}`} className="bo-shift-name">
-                                            {staff?.name ?? staffId}
-                                            <button
-                                              type="button"
-                                              className="bo-shift-remove"
-                                              onClick={() => handleRemoveStaffFromPlan(day, slot.id, staffId)}
-                                              aria-label="ลบพนักงาน"
-                                            >
-                                              ×
-                                            </button>
-                                          </span>
-                                        );
-                                      })
-                                    )}
-                                  </div>
-                                  <div className="bo-shift-add">
-                                    <select
-                                      className="bo-shift-select"
-                                      defaultValue=""
-                                      disabled={availableStaff.length === 0}
-                                      onChange={(event) => {
-                                        const staffId = event.target.value;
-                                        if (!staffId) return;
-                                        handleAddStaffToPlan(day, slot.id, staffId);
-                                        event.currentTarget.value = "";
-                                      }}
-                                    >
-                                      <option value="">
-                                        {availableStaff.length === 0 ? "เต็มแล้ว" : "+ เพิ่มพนักงาน"}
-                                      </option>
-                                      {availableStaff.map((member) => (
-                                        <option key={`${slot.id}-${day}-${member.id}`} value={member.id}>
-                                          {member.name}
-                                        </option>
-                                      ))}
-                                    </select>
-                                  </div>
-                                  {gap > 0 ? (
-                                    <span className="bo-shift-gap">ขาดอีก {gap}</span>
-                                  ) : null}
-                                </div>
-                              );
-                            })}
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                    <div className="bo-days-off">
-                      <div className="bo-days-off-header">
-                        <div>
-                          <div className="bo-panel-title">สรุปวันหยุด</div>
-                          <div className="bo-panel-sub">คำนวณอัตโนมัติหรือกำหนดเอง</div>
-                        </div>
-                        <div className="bo-days-off-toggle">
-                          <button
-                            type="button"
-                            className={`bo-filter-pill${daysOffMode === "auto" ? " active" : ""}`}
-                            onClick={() => setDaysOffMode("auto")}
-                          >
-                            อัตโนมัติ
-                          </button>
-                          <button
-                            type="button"
-                            className={`bo-filter-pill${daysOffMode === "manual" ? " active" : ""}`}
-                            onClick={() => setDaysOffMode("manual")}
-                          >
-                            กำหนดเอง
-                          </button>
-                        </div>
-                      </div>
-                      <div className="bo-days-off-controls">
-                        <label className="bo-days-off-rule">
-                          <span>ขั้นต่ำ/สัปดาห์</span>
-                          <input
-                            type="number"
-                            min="0"
-                            max={staffShiftDays.length}
-                            value={daysOffMin}
-                            onChange={(event) => {
-                              const value = Number(event.target.value);
-                              setDaysOffMin(Number.isFinite(value) ? value : 0);
-                            }}
-                          />
-                        </label>
-                        <label className="bo-days-off-rule">
-                          <span>สูงสุด/สัปดาห์</span>
-                          <input
-                            type="number"
-                            min="0"
-                            max={staffShiftDays.length}
-                            value={daysOffMax}
-                            onChange={(event) => {
-                              const value = Number(event.target.value);
-                              setDaysOffMax(Number.isFinite(value) ? value : 0);
-                            }}
-                          />
-                        </label>
-                        <label className="bo-days-off-rule toggle">
-                          <input
-                            type="checkbox"
-                            checked={allowDoubleShift}
-                            onChange={(event) => setAllowDoubleShift(event.target.checked)}
-                          />
-                          <span>อนุญาตควงกะ (Double Shift)</span>
-                        </label>
-                      </div>
-                      <div className="bo-days-off-grid">
-                        {staffMembers.map((member) => {
-                          const autoDaysOff = daysOffAuto[member.id] ?? 0;
-                          const manualValue = manualDaysOff[member.id] ?? autoDaysOff;
-                          return (
-                            <div key={member.id} className="bo-days-off-card">
-                              <div>
-                                <div className="bo-days-off-name">{member.name}</div>
-                                <div className="bo-staff-meta">{member.team}</div>
-                              </div>
-                              {daysOffMode === "auto" ? (
-                                <div className="bo-days-off-value">{autoDaysOff} วัน</div>
-                              ) : (
-                                <input
-                                  type="number"
-                                  min="0"
-                                  max={staffShiftDays.length}
-                                  className="bo-days-off-input"
-                                  value={manualValue}
-                                  onChange={(event) => {
-                                    const value = Number(event.target.value);
-                                    setManualDaysOff((prev) => ({
-                                      ...prev,
-                                      [member.id]: Number.isFinite(value) ? value : 0
-                                    }));
-                                  }}
-                                />
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                    <div className="bo-workload">
-                      <div>
-                        <div className="bo-panel-title">สรุปภาระงานรายคน</div>
-                        <div className="bo-panel-sub">จำนวนกะและชั่วโมงรวมต่อสัปดาห์</div>
-                      </div>
-                      <div className="bo-table-wrap">
-                        <table className="bo-table bo-workload-table">
-                          <thead>
-                            <tr>
-                              <th>พนักงาน</th>
-                              <th className="bo-center">จำนวนกะ</th>
-                              <th className="bo-center">ชั่วโมงรวม</th>
-                              <th className="bo-center">วันทำงาน</th>
-                              <th className="bo-center">วันหยุด</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {scheduleIssues.workload.length === 0 ? (
-                              <tr>
-                                <td colSpan={5} className="bo-empty">ยังไม่มีข้อมูลภาระงาน</td>
-                              </tr>
-                            ) : (
-                              scheduleIssues.workload.map((row) => {
-                                const isOverload = row.shifts > workloadStats.avgShifts + 1
-                                  || row.hours > workloadStats.avgHours + 4;
-                                const isHeavy = !isOverload && (
-                                  row.shifts > workloadStats.avgShifts
-                                  || row.hours > workloadStats.avgHours + 2
-                                );
-                                return (
-                                <tr
-                                  key={row.staffId}
-                                  className={isOverload ? "is-overload" : isHeavy ? "is-heavy" : undefined}
-                                >
-                                  <td>{row.name}</td>
-                                  <td className="bo-center">{row.shifts}</td>
-                                  <td className="bo-center">{row.hours}</td>
-                                  <td className="bo-center">{row.daysWorked}</td>
-                                  <td className="bo-center">{row.daysOff}</td>
-                                </tr>
-                              );
-                              })
-                            )}
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
-                  </section>
+                  <div className="bo-staff-header-actions">
+                    <button type="button" className="bo-btn ghost" onClick={openCheckInModal}>
+                      เช็คอินด่วน
+                    </button>
+                    <button type="button" className="bo-btn" onClick={() => openStaffModal()}>
+                      + เพิ่มพนักงาน
+                    </button>
+                  </div>
+                </div>
+                <StaffTabsNav
+                  activeTab={staffTab}
+                  onTabChange={setStaffTab}
+                  pendingLeaveCount={leaveRequests.filter((r) => r.status === "pending").length}
+                />
+                {staffTab === "today" && (
+                  <TodayTab
+                    staffMembers={staffMembers}
+                    attendanceRecords={attendanceRecords}
+                    shiftSlots={shiftSlots}
+                    attendanceLoading={attendanceLoading}
+                    pendingLeaves={leaveRequests.filter((r) => r.status === "pending")}
+                    onCheckOut={handleCheckOut}
+                    onStartBreak={handleStartBreak}
+                    onEndBreak={handleEndBreak}
+                    onOverrideAttendance={handleOverrideAttendance}
+                    onOpenCheckInModal={openCheckInModal}
+                    onGoToLeave={() => setStaffTab("leave")}
+                    onReload={loadAttendance}
+                  />
+                )}
+                {(staffTab === "members" || staffTab === "schedule") && (
+                <StaffView
+                  tab={staffTab}
+                  staffMembers={staffMembers}
+                  activeStaffCount={activeStaffCount}
+                  checkedInCount={checkedInCount}
+                  missingCheckInCount={missingCheckInCount}
+                  attendanceSummary={attendanceSummary}
+                  staffError={staffError}
+                  staffLoading={staffLoading}
+                  staffQuery={staffQuery}
+                  onStaffQueryChange={setStaffQuery}
+                  staffRoleFilter={staffRoleFilter}
+                  onStaffRoleFilterChange={setStaffRoleFilter}
+                  staffRoleOptions={staffRoleOptions}
+                  staffTeamFilter={staffTeamFilter}
+                  onStaffTeamFilterChange={setStaffTeamFilter}
+                  staffTeams={staffTeams}
+                  staffStatusFilter={staffStatusFilter}
+                  onStaffStatusFilterChange={setStaffStatusFilter}
+                  filteredStaffMembers={filteredStaffMembers}
+                  onOpenStaffModal={openStaffModal}
+                  onOpenPermissionModal={openPermissionModal}
+                  onDeleteStaff={setDeleteStaffModal}
+                  attendanceLoading={attendanceLoading}
+                  attendanceShiftFilter={attendanceShiftFilter}
+                  onAttendanceShiftFilterChange={setAttendanceShiftFilter}
+                  attendanceStatusFilter={attendanceStatusFilter}
+                  onAttendanceStatusFilterChange={setAttendanceStatusFilter}
+                  filteredAttendanceRecords={filteredAttendanceRecords}
+                  shiftSlots={shiftSlots}
+                  shiftSlotById={shiftSlotById}
+                  staffById={staffById}
+                  onLoadAttendance={loadAttendance}
+                  onOpenCheckInModal={openCheckInModal}
+                  onCheckOut={handleCheckOut}
+                  onStartBreak={handleStartBreak}
+                  onEndBreak={handleEndBreak}
+                  onOverrideAttendance={handleOverrideAttendance}
+                  scheduleSaving={scheduleSaving}
+                  scheduleIssues={scheduleIssues}
+                  scheduleAlert={scheduleAlert}
+                  scheduleSaveNote={scheduleSaveNote}
+                  shiftMinimum={shiftMinimum}
+                  onSetShiftMinimum={setShiftMinimum}
+                  shiftMinimumSummary={shiftMinimumSummary}
+                  shiftPlan={shiftPlan}
+                  workloadByStaff={workloadByStaff}
+                  workloadStats={workloadStats}
+                  canAssignStaffToSlot={canAssignStaffToSlot}
+                  onAutoFillSchedule={autoFillSchedule}
+                  onSaveSchedule={handleSaveSchedule}
+                  onUpdateShiftSlot={updateShiftSlot}
+                  onAddShiftSlot={handleAddShiftSlot}
+                  onRemoveShiftSlot={handleRemoveShiftSlot}
+                  onAddStaffToPlan={handleAddStaffToPlan}
+                  onRemoveStaffFromPlan={handleRemoveStaffFromPlan}
+                  daysOffMode={daysOffMode}
+                  onDaysOffModeChange={setDaysOffMode}
+                  daysOffMin={daysOffMin}
+                  onDaysOffMinChange={setDaysOffMin}
+                  daysOffMax={daysOffMax}
+                  onDaysOffMaxChange={setDaysOffMax}
+                  allowDoubleShift={allowDoubleShift}
+                  onAllowDoubleShiftChange={setAllowDoubleShift}
+                  daysOffAuto={daysOffAuto}
+                  manualDaysOff={manualDaysOff}
+                  onSetManualDaysOff={setManualDaysOff}
+                />
+                )}
+                {staffTab === "leave" && (
+                  <LeaveRequestPanel
+                    requests={leaveRequests}
+                    staffById={staffById}
+                    loading={leaveLoading}
+                    error={leaveError}
+                    filter={leaveFilter}
+                    onFilterChange={setLeaveFilter}
+                    onReload={loadLeaveRequests}
+                    onOpenNewRequest={openLeaveModal}
+                    onApprove={handleApproveLeave}
+                    onReject={handleRejectLeave}
+                    canManageLeave={canManageAttendance}
+                  />
+                )}
+                {staffTab === "hours" && (
+                  <WorkHoursPanel
+                    records={workHoursRecords}
+                    staffMembers={staffMembers}
+                    rangeStart={workHoursStart}
+                    rangeEnd={workHoursEnd}
+                    onRangeStartChange={setWorkHoursStart}
+                    onRangeEndChange={setWorkHoursEnd}
+                    loading={workHoursLoading}
+                    error={workHoursError}
+                    onReload={loadWorkHours}
+                    preset={workHoursPreset}
+                    onPresetChange={handleWorkHoursPresetChange}
+                  />
+                )}
                 </>
               ) : activeNavId === "floor" ? (
-                <>
-                  <section className="bo-panel bo-floor-panel">
-                    <div className="bo-panel-header">
-                      <div>
-                        <div className="bo-panel-title">ผังร้าน (Floor Plan)</div>
-                        <div className="bo-panel-sub">จัดการโซนและโต๊ะ พร้อมผังห่อกลับบ้าน</div>
-                      </div>
-                      {canManageFloor ? (
-                        <div className="bo-panel-actions">
-                          <button
-                            type="button"
-                            className="bo-btn ghost"
-                            onClick={() => {
-                              setFloorZoneDraft({ id: "", label: "", count: 0, seats: floorSeatDefault });
-                              setFloorZoneError("");
-                              setFloorZoneModalOpen(true);
-                            }}
-                          >
-                            + เพิ่ม{floorZoneLabel}
-                          </button>
-                          <button
-                            type="button"
-                            className="bo-btn ghost"
-                            disabled={!floorZoneId}
-                            onClick={() => {
-                              setFloorBulkDraft({ count: 10, seats: floorSeatDefault });
-                              setFloorBulkModalOpen(true);
-                            }}
-                          >
-                            + เพิ่ม{floorTableLabel}หลายตัว
-                          </button>
-                          <button
-                            type="button"
-                            className="bo-btn ghost"
-                            disabled={!floorZoneId}
-                            onClick={() => {
-                              setFloorTableDraft({ id: "", label: "", seats: floorSeatDefault });
-                              setFloorTableError("");
-                              setFloorTableModalOpen(true);
-                            }}
-                          >
-                            + เพิ่ม{floorTableLabel}
-                          </button>
-                        </div>
-                      ) : null}
-                    </div>
-
-                    <div className="bo-floor-toolbar">
-                      <div className="bo-traffic-filters">
-                        <button
-                          type="button"
-                          className={`bo-filter-pill${floorType === "DINE_IN" ? " active" : ""}`}
-                          onClick={() => setFloorType("DINE_IN")}
-                        >
-                          หน้าร้าน
-                        </button>
-                        <button
-                          type="button"
-                          className={`bo-filter-pill${floorType === "TAKEAWAY" ? " active" : ""}`}
-                          onClick={() => setFloorType("TAKEAWAY")}
-                        >
-                          ห่อกลับบ้าน
-                        </button>
-                      </div>
-                      <button type="button" className="bo-btn ghost" onClick={handleFloorReload}>
-                        รีเฟรช
-                      </button>
-                    </div>
-
-                    {floorLoading ? <div className="bo-empty">กำลังโหลดข้อมูล...</div> : null}
-                    {floorError ? <div className="bo-error">{floorError}</div> : null}
-
-                    <div className="bo-floor-grid">
-                      <div className="bo-floor-side">
-                        <div className="bo-panel-title">
-                          {floorType === "DINE_IN" ? "โซนหน้าร้าน" : "ช่องทางรับออเดอร์"}
-                        </div>
-                        <div className="bo-floor-list">
-                          {activeFloorZones.length === 0 ? (
-                            <div className="bo-empty">ยังไม่มี{floorZoneLabel}</div>
-                          ) : (
-                            activeFloorZones.map((zone) => (
-                              <div key={zone.id} className="tile-wrap">
-                                <button
-                                  type="button"
-                                  className={"tile " + (floorZoneId === zone.id ? "active" : "")}
-                                  onClick={() => setFloorZoneId(zone.id)}
-                                >
-                                  <div>
-                                    <div className="tile-title">{zone.label}</div>
-                                    <div className="tile-sub">{floorZoneCounts[zone.id] ?? 0} {floorTableLabel}</div>
-                                  </div>
-                                  <div className="status-pill info">{floorZoneCounts[zone.id] ?? 0} {floorTableLabel}</div>
-                                </button>
-                                {canManageFloor ? (
-                                  <button
-                                    type="button"
-                                    className="bo-action-btn danger bo-floor-delete"
-                                    onClick={() => handleFloorDeleteZone(zone.id)}
-                                  >
-                                    ลบ{floorZoneLabel}
-                                  </button>
-                                ) : null}
-                              </div>
-                            ))
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="bo-floor-main">
-                        <div className="bo-panel-title">
-                          {floorTableLabel}{activeFloorZone ? ` • ${activeFloorZone.label}` : ""}
-                        </div>
-                        {floorZoneId ? (
-                          activeFloorTables.length === 0 ? (
-                            <div className="bo-empty">ยังไม่มี{floorTableLabel}ใน{floorZoneLabel}นี้</div>
-                          ) : (
-                            <div className="table-grid">
-                              {activeFloorTables.map((table) => (
-                                <div key={table.id} className="table-card-wrap">
-                                  <div className="table-card">
-                                    <div className="table-id">{table.label}</div>
-                                    <div className="table-meta">
-                                      {floorType === "DINE_IN" ? (
-                                        <span className="status-pill">ที่นั่ง {table.seats}</span>
-                                      ) : (
-                                        <span className="status-pill info">คิว</span>
-                                      )}
-                                    </div>
-                                  </div>
-                                  {canManageFloor ? (
-                                    <div className="table-card-actions">
-                                      <button
-                                        type="button"
-                                        className="bo-action-btn"
-                                        onClick={() => {
-                                          setFloorTableDraft({
-                                            id: table.id,
-                                            label: table.label,
-                                            seats: table.seats
-                                          });
-                                          setFloorTableError("");
-                                          setFloorTableModalOpen(true);
-                                        }}
-                                      >
-                                        แก้ไข
-                                      </button>
-                                      <button
-                                        type="button"
-                                        className="bo-action-btn danger"
-                                        onClick={() => handleFloorDeleteTable(table.id)}
-                                      >
-                                        ลบ
-                                      </button>
-                                    </div>
-                                  ) : null}
-                                </div>
-                              ))}
-                            </div>
-                          )
-                        ) : (
-                          <div className="bo-empty">ยังไม่มี{floorZoneLabel}ให้เลือก</div>
-                        )}
-                      </div>
-                    </div>
-                  </section>
-                </>
+                <FloorView
+                  canManageFloor={canManageFloor}
+                  floorLoading={floorLoading}
+                  floorError={floorError}
+                  floorType={floorType}
+                  onFloorTypeChange={setFloorType}
+                  floorZoneId={floorZoneId}
+                  onFloorZoneIdChange={setFloorZoneId}
+                  activeFloorZones={activeFloorZones}
+                  activeFloorTables={activeFloorTables}
+                  activeFloorZone={activeFloorZone}
+                  floorZoneCounts={floorZoneCounts}
+                  floorZoneLabel={floorZoneLabel}
+                  floorTableLabel={floorTableLabel}
+                  floorSeatDefault={floorSeatDefault}
+                  onFloorReload={handleFloorReload}
+                  onFloorDeleteZone={handleFloorDeleteZone}
+                  onFloorDeleteTable={handleFloorDeleteTable}
+                  onOpenZoneModal={(draft) => {
+                    setFloorZoneDraft(draft);
+                    setFloorZoneError("");
+                    setFloorZoneModalOpen(true);
+                  }}
+                  onOpenBulkModal={(draft) => {
+                    setFloorBulkDraft(draft);
+                    setFloorBulkModalOpen(true);
+                  }}
+                  onOpenTableModal={(draft) => {
+                    setFloorTableDraft(draft);
+                    setFloorTableError("");
+                    setFloorTableModalOpen(true);
+                  }}
+                />
+              ) : activeNavId === "reports" ? (
+                <ActivityLogView
+                  activityLog={state.activityLog}
+                  filter={auditLogFilter}
+                  onFilterChange={setAuditLogFilter}
+                  search={auditLogSearch}
+                  onSearchChange={setAuditLogSearch}
+                />
               ) : (
-                <>
-                  <section className="bo-grid bo-grid-4">
-                {statCards.map((stat) => (
-                  <StatCard key={stat.title} {...stat} />
-                ))}
-              </section>
-
-              <section className="bo-grid bo-grid-3">
-                <div className="bo-panel bo-span-2">
-                  <div className="bo-panel-header">
-                    <div>
-                      <div className="bo-panel-title">ยอดขายรายชั่วโมง (Hourly Sales)</div>
-                      <div className="bo-panel-sub">{rangeMeta.subtitle}</div>
-                    </div>
-                    <div className="bo-panel-actions">
-                      <select
-                        className="bo-select"
-                        value={chartRange}
-                        onChange={(e) => setChartRange(e.target.value as ChartRange)}
-                      >
-                        <option value="today">วันนี้</option>
-                        <option value="week">สัปดาห์นี้</option>
-                        <option value="month">เดือนนี้</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  <div className="bo-chart">
-                    <svg viewBox={`0 0 ${chart.width} ${chart.height}`} preserveAspectRatio="none">
-                      <defs>
-                        <linearGradient id="boArea" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor="#ff7a00" stopOpacity="0.28" />
-                          <stop offset="100%" stopColor="#ff7a00" stopOpacity="0" />
-                        </linearGradient>
-                        <linearGradient id="boAreaAlt" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor="#ffd1a6" stopOpacity="0.22" />
-                          <stop offset="100%" stopColor="#ffd1a6" stopOpacity="0" />
-                        </linearGradient>
-                      </defs>
-                      <path className="bo-chart-area alt" d={chart.yesterdayArea} fill="url(#boAreaAlt)" />
-                      <path className="bo-chart-area main" d={chart.todayArea} fill="url(#boArea)" />
-                      <path className="bo-chart-line alt" d={chart.yesterdayLine} stroke="#f3b881" strokeDasharray="6 6" />
-                      <path className="bo-chart-line main" d={chart.todayLine} stroke="#ff7a00" />
-                    </svg>
-                  </div>
-
-                  <div className="bo-chart-legend">
-                    <div className="bo-legend-item">
-                      <span className="bo-legend-dot today"></span> {rangeMeta.label}
-                    </div>
-                    <div className="bo-legend-item">
-                      <span className="bo-legend-dot yesterday"></span> {rangeMeta.compare}
-                    </div>
-                  </div>
-
-                  <div className="bo-chart-axis">
-                    {chartTicks.map((tick) => (
-                      <span key={tick}>{tick}</span>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="bo-panel">
-                  <div>
-                    <div className="bo-panel-title">ประเภทออเดอร์วันนี้</div>
-                    <div className="bo-panel-sub">สัดส่วนออเดอร์ตามช่องทาง</div>
-                  </div>
-
-                  <div className="bo-donut" style={{ background: orderChannelGradient }}>
-                    <div className="bo-donut-hole">
-                      <div className="bo-donut-value">{dashboardStats.orderChannelTotal}</div>
-                      <div className="bo-donut-label">บิลวันนี้</div>
-                    </div>
-                  </div>
-
-                  {dashboardStats.orderChannelItems.length === 0 ? (
-                    <div className="bo-empty">ยังไม่มีออเดอร์ที่ชำระวันนี้</div>
-                  ) : (
-                    <div className="bo-legend-list">
-                      {dashboardStats.orderChannelItems.map((item) => (
-                        <div key={item.name} className="bo-legend-row">
-                          <div className="bo-legend-left">
-                            <span className="bo-legend-swatch" style={{ backgroundColor: item.color }}></span>
-                            <span>{item.name}</span>
-                          </div>
-                          <span className="bo-legend-value">{item.percent}%</span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </section>
-
-              <section className="bo-panel bo-traffic">
-                <div className="bo-panel-header bo-traffic-header">
-                  <div>
-                    <div className="bo-panel-title">แท่งเปรียบเทียบยอดขาย</div>
-                    <div className="bo-panel-sub">เปรียบเทียบยอดขายทานที่ร้าน vs กลับบ้าน/เดลิเวอรี</div>
-                  </div>
-                  <div className="bo-traffic-filters">
-                    {(Object.keys(trafficRanges) as TrafficRange[]).map((key) => (
-                      <button
-                        key={key}
-                        type="button"
-                        className={`bo-filter-pill${trafficRange === key ? " active" : ""}`}
-                        onClick={() => setTrafficRange(key)}
-                      >
-                        {trafficRanges[key].label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="bo-traffic-legend">
-                  <span className="bo-legend-item">
-                    <span className="bo-legend-dot direct"></span> ทานที่ร้าน
-                  </span>
-                  <span className="bo-legend-item">
-                    <span className="bo-legend-dot online"></span> กลับบ้าน/เดลิเวอรี
-                  </span>
-                </div>
-
-                <div className="bo-traffic-chart">
-                  {trafficData.map((item) => {
-                    const directHeight = (item.direct / trafficMax) * 100;
-                    const onlineHeight = (item.online / trafficMax) * 100;
-                    return (
-                      <div key={item.label} className={`bo-bar${item.current ? " current" : ""}`}>
-                        <div className="bo-bar-stack">
-                          <span className="bo-bar-segment online" style={{ height: `${onlineHeight}%` }}></span>
-                          <span className="bo-bar-segment direct" style={{ height: `${directHeight}%` }}></span>
-                        </div>
-                        <div className="bo-bar-label">{item.label}</div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </section>
-
-              <section className="bo-grid bo-grid-3">
-                <div className="bo-panel">
-                  <div className="bo-panel-header">
-                    <div className="bo-panel-title">ความเคลื่อนไหวล่าสุด (Live Feed)</div>
-                    <div className="bo-activity-menu">
-                      <button
-                        type="button"
-                        className="bo-icon-btn"
-                        aria-label="เมนูเพิ่มเติม"
-                        onClick={() => setShowActivityMenu((open) => !open)}
-                      >
-                        <span className="bo-more-icon">...</span>
-                      </button>
-                      {showActivityMenu ? (
-                        <div className="bo-dropdown">
-                          <button
-                            type="button"
-                            className={`bo-dropdown-item${activityFilter === "all" ? " active" : ""}`}
-                            onClick={() => {
-                              setActivityFilter("all");
-                              setShowActivityMenu(false);
-                            }}
-                          >
-                            ทั้งหมด
-                          </button>
-                          <button
-                            type="button"
-                            className={`bo-dropdown-item${activityFilter === "alerts" ? " active" : ""}`}
-                            onClick={() => {
-                              setActivityFilter("alerts");
-                              setShowActivityMenu(false);
-                            }}
-                          >
-                            แจ้งเตือนเท่านั้น
-                          </button>
-                          <button
-                            type="button"
-                            className={`bo-dropdown-item${activityFilter === "payments" ? " active" : ""}`}
-                            onClick={() => {
-                              setActivityFilter("payments");
-                              setShowActivityMenu(false);
-                            }}
-                          >
-                            การชำระเงิน
-                          </button>
-                        </div>
-                      ) : null}
-                    </div>
-                  </div>
-
-                  <div className={`bo-activity-list${activityItems.length === 0 ? " empty" : ""}`}>
-                    {activityItems.length > 0 ? (
-                      <span className="bo-activity-line" aria-hidden="true"></span>
-                    ) : null}
-                    {activityItems.length === 0 ? (
-                      <div className="bo-empty">ไม่พบความเคลื่อนไหวที่ค้นหา</div>
-                    ) : (
-                      activityItems.map((activity) => (
-                        <div key={activity.id} className="bo-activity-item">
-                          <span className={`bo-activity-icon ${activity.status}`} aria-hidden="true">
-                            {activity.type === "order"
-                              ? "O"
-                              : activity.type === "payment"
-                                ? "P"
-                                : activity.type === "alert"
-                                  ? "!"
-                                  : "X"}
-                          </span>
-                          <div>
-                            <div className="bo-activity-message">{activity.message}</div>
-                            <div className="bo-activity-time">{activity.time}</div>
-                          </div>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                </div>
-
-                <div className="bo-panel bo-span-2">
-                  <div className="bo-panel-header">
-                    <div className="bo-panel-title">สินค้าขายดี & สต็อก (Top Products)</div>
-                    {canToggleProducts ? (
-                      <button
-                        type="button"
-                        className="bo-link"
-                        onClick={() => setShowAllProducts((prev) => !prev)}
-                      >
-                        {showAllProducts ? "แสดงน้อยลง" : "ดูทั้งหมด"}
-                      </button>
-                    ) : null}
-                  </div>
-
-                  <div className="bo-table-wrap">
-                    <table className="bo-table">
-                      <thead>
-                        <tr>
-                          <th>สินค้า</th>
-                          <th className="bo-center">ยอดขาย (จาน)</th>
-                          <th className="bo-right">รายรับ (฿)</th>
-                          <th className="bo-center">สถานะสต็อก</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {displayedProducts.length === 0 ? (
-                          <tr>
-                            <td colSpan={4} className="bo-empty">ไม่พบสินค้าที่ค้นหา</td>
-                          </tr>
-                        ) : (
-                          displayedProducts.map((product) => {
-                            const stockClass = stockTone[product.stockStatus] ?? "in";
-                            return (
-                              <tr key={product.id}>
-                                <td>
-                                  <div className="bo-product">
-                                    <div className="bo-product-icon">{product.image}</div>
-                                    <div>
-                                      <div className="bo-product-name">{product.name}</div>
-                                      <div className="bo-product-sub">{product.category}</div>
-                                    </div>
-                                  </div>
-                                </td>
-                                <td className="bo-center">{product.sales}</td>
-                                <td className="bo-right">{product.revenue.toLocaleString()}</td>
-                                <td className="bo-center">
-                                  <span className={`bo-stock-pill ${stockClass}`}>
-                                    <span className="bo-stock-dot"></span>
-                                    {product.stockLabel}
-                                  </span>
-                                </td>
-                              </tr>
-                            );
-                          })
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              </section>
-                </>
+                <DashboardView
+                  statCards={statCards}
+                  rangeMeta={rangeMeta}
+                  chartRange={chartRange}
+                  onChartRangeChange={setChartRange}
+                  chart={chart}
+                  chartTicks={chartTicks}
+                  orderChannelGradient={orderChannelGradient}
+                  dashboardStats={dashboardStats}
+                  trafficRanges={trafficRanges}
+                  trafficRange={trafficRange}
+                  onTrafficRangeChange={setTrafficRange}
+                  trafficData={trafficData}
+                  trafficMax={trafficMax}
+                  showActivityMenu={showActivityMenu}
+                  onToggleActivityMenu={() => setShowActivityMenu((open) => !open)}
+                  activityFilter={activityFilter}
+                  onActivityFilterChange={(f) => { setActivityFilter(f); setShowActivityMenu(false); }}
+                  activityItems={activityItems}
+                  displayedProducts={displayedProducts}
+                  canToggleProducts={canToggleProducts}
+                  showAllProducts={showAllProducts}
+                  onToggleAllProducts={() => setShowAllProducts((prev) => !prev)}
+                />
               )}
             </div>
           </main>
@@ -5493,91 +3540,100 @@ export default function BackofficePage() {
                   </button>
                 </div>
                 <div className="modal-body">
-                  <div className="bo-crm-profile">
-                    <div className="bo-crm-profile-head">
-                      <div className="bo-crm-avatar">{selectedCustomer.name.charAt(0) || "C"}</div>
-                      <div>
-                        <div className="bo-crm-name">{selectedCustomer.name}</div>
-                        <span className={`bo-tier-pill ${customerTierMeta[selectedCustomer.tier].tone}`}>
-                          {customerTierMeta[selectedCustomer.tier].label}
-                        </span>
-                      </div>
-                      <div className="bo-crm-spend">
-                        <div className="bo-summary-label">ยอดใช้จ่ายสะสม</div>
-                        <div className="bo-summary-value">{formatCurrency(selectedCustomer.totalSpent)}</div>
+                  <div className="bo-crm-profile-layout">
+                    <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+                      <div className="bo-crm-profile">
+                        <div className="bo-crm-profile-head">
+                          <div className="bo-crm-avatar">{selectedCustomer.name.charAt(0) || "C"}</div>
+                          <div>
+                            <div className="bo-crm-name">{selectedCustomer.name}</div>
+                            <span className={`bo-tier-pill ${customerTierMeta[selectedCustomer.tier].tone}`}>
+                              {customerTierMeta[selectedCustomer.tier].label}
+                            </span>
+                          </div>
+                          <div className="bo-crm-spend">
+                            <div className="bo-summary-label">ยอดใช้จ่ายสะสม</div>
+                            <div className="bo-summary-value">{formatCurrency(selectedCustomer.totalSpent)}</div>
+                          </div>
+                        </div>
+
+                        <div className="bo-crm-barcode-section">
+                          <div className="bo-crm-barcode-card">
+                            <div className="bo-summary-label">รหัสสมาชิก</div>
+                            <div className="bo-crm-code-large">{selectedCustomer.code ?? "00000000"}</div>
+                            <div className="bo-crm-barcode" dangerouslySetInnerHTML={{ __html: generateBarcodeSVG(selectedCustomer.code ?? "00000000", 48, 2) }} />
+                          </div>
+                        </div>
+
+                        <div className="bo-crm-info-grid">
+                          <div className="bo-crm-info-item">
+                            <span className="bo-summary-label">เบอร์โทร</span>
+                            <div className="bo-summary-value">{selectedCustomer.phone}</div>
+                          </div>
+                          <div className="bo-crm-info-item">
+                            <span className="bo-summary-label">อีเมล</span>
+                            <div className="bo-summary-value">{selectedCustomer.email || "-"}</div>
+                          </div>
+                          <div className="bo-crm-info-item">
+                            <span className="bo-summary-label">วันเกิด</span>
+                            <div className="bo-summary-value">{formatBirthday(selectedCustomer.birthday)}</div>
+                          </div>
+                          <div className="bo-crm-info-item">
+                            <span className="bo-summary-label">ใช้งานล่าสุด</span>
+                            <div className="bo-summary-value">
+                              {formatDate(selectedCustomer.lastVisit)} {formatTime(selectedCustomer.lastVisit)}
+                            </div>
+                          </div>
+                        </div>
                       </div>
                     </div>
 
-                    <div className="bo-crm-barcode-section">
-                      <div className="bo-crm-barcode-card">
-                        <div className="bo-summary-label">รหัสสมาชิก</div>
-                        <div className="bo-crm-code-large">{selectedCustomer.code ?? "00000000"}</div>
-                        <div className="bo-crm-barcode" dangerouslySetInnerHTML={{ __html: generateBarcodeSVG(selectedCustomer.code ?? "00000000", 48, 2) }} />
+                    <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+                      <div className="bo-crm-section">
+                        <div className="bo-panel-title">ประวัติการสั่งซื้อ</div>
+                        {selectedCustomer.orders.length === 0 ? (
+                          <div className="bo-empty">ยังไม่มีประวัติการสั่งซื้อ</div>
+                        ) : (
+                          <div className="bo-crm-history">
+                            {selectedCustomer.orders.map((order) => (
+                              <div key={order.id} className="bo-crm-history-item">
+                                <div>
+                                  <div className="bo-crm-history-id">{order.id}</div>
+                                  <div className="bo-crm-history-meta">
+                                    {formatDate(order.date)} {formatTime(order.date)} • {order.items.join(", ")}
+                                  </div>
+                                </div>
+                                <div className="bo-crm-history-total">{formatCurrency(order.total)}</div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </div>
-                    </div>
 
-                    <div className="bo-crm-info-grid">
-                      <div className="bo-crm-info-item">
-                        <span className="bo-summary-label">เบอร์โทร</span>
-                        <div className="bo-summary-value">{selectedCustomer.phone}</div>
-                      </div>
-                      <div className="bo-crm-info-item">
-                        <span className="bo-summary-label">อีเมล</span>
-                        <div className="bo-summary-value">{selectedCustomer.email || "-"}</div>
-                      </div>
-                      <div className="bo-crm-info-item">
-                        <span className="bo-summary-label">วันเกิด</span>
-                        <div className="bo-summary-value">{formatBirthday(selectedCustomer.birthday)}</div>
-                      </div>
-                      <div className="bo-crm-info-item">
-                        <span className="bo-summary-label">ใช้งานล่าสุด</span>
-                        <div className="bo-summary-value">
-                          {formatDate(selectedCustomer.lastVisit)} {formatTime(selectedCustomer.lastVisit)}
+                      <div className="bo-crm-section">
+                        <div className="bo-panel-title">บันทึก (Notes)</div>
+                        <textarea
+                          className="bo-textarea"
+                          rows={3}
+                          value={customerNoteDraft}
+                          onChange={(event) => setCustomerNoteDraft(event.target.value)}
+                        />
+                        <div className="bo-crm-note-actions">
+                          <button type="button" className="bo-btn ghost" onClick={() => setCustomerNoteDraft(selectedCustomer.notes)}>
+                            รีเซ็ต
+                          </button>
+                          <button type="button" className="bo-btn" onClick={handleSaveCustomerNote}>
+                            บันทึกโน้ต
+                          </button>
                         </div>
                       </div>
                     </div>
                   </div>
-
-                  <div className="bo-crm-section">
-                    <div className="bo-panel-title">ประวัติการสั่งซื้อ</div>
-                    {selectedCustomer.orders.length === 0 ? (
-                      <div className="bo-empty">ยังไม่มีประวัติการสั่งซื้อ</div>
-                    ) : (
-                      <div className="bo-crm-history">
-                        {selectedCustomer.orders.map((order) => (
-                          <div key={order.id} className="bo-crm-history-item">
-                            <div>
-                              <div className="bo-crm-history-id">{order.id}</div>
-                              <div className="bo-crm-history-meta">
-                                {formatDate(order.date)} {formatTime(order.date)} • {order.items.join(", ")}
-                              </div>
-                            </div>
-                            <div className="bo-crm-history-total">{formatCurrency(order.total)}</div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="bo-crm-section">
-                    <div className="bo-panel-title">บันทึก (Notes)</div>
-                    <textarea
-                      className="bo-textarea"
-                      rows={3}
-                      value={customerNoteDraft}
-                      onChange={(event) => setCustomerNoteDraft(event.target.value)}
-                    />
-                    <div className="bo-crm-note-actions">
-                      <button type="button" className="bo-btn ghost" onClick={() => setCustomerNoteDraft(selectedCustomer.notes)}>
-                        รีเซ็ต
-                      </button>
-                      <button type="button" className="bo-btn" onClick={handleSaveCustomerNote}>
-                        บันทึกโน้ต
-                      </button>
-                    </div>
-                  </div>
                 </div>
-                <div className="modal-foot">
+                <div className="modal-foot" style={{ justifyContent: "space-between" }}>
+                  <button type="button" className="bo-btn ghost danger" onClick={handleDeleteCustomer}>
+                    ลบข้อมูลลูกค้า
+                  </button>
                   <button type="button" className="bo-btn ghost" onClick={() => setSelectedCustomer(null)}>
                     ปิด
                   </button>
@@ -5696,6 +3752,124 @@ export default function BackofficePage() {
                       </select>
                     </div>
                   </div>
+
+                  <div className="bo-form-section-title">ข้อมูลการจ้าง</div>
+                  <div className="bo-form-row">
+                    <div className="bo-form-group">
+                      <label>วันที่เริ่มงาน</label>
+                      <input
+                        type="date"
+                        value={staffDraft.hireDate}
+                        onChange={(e) => setStaffDraft((prev) => ({ ...prev, hireDate: e.target.value }))}
+                      />
+                    </div>
+                    <div className="bo-form-group">
+                      <label>รูปประจำตัว (URL)</label>
+                      <input
+                        type="text"
+                        value={staffDraft.avatar}
+                        onChange={(e) => setStaffDraft((prev) => ({ ...prev, avatar: e.target.value }))}
+                        placeholder="https://... หรือ /assets/..."
+                      />
+                    </div>
+                  </div>
+                  <div className="bo-form-row">
+                    <div className="bo-form-group">
+                      <label>ประเภทค่าจ้าง</label>
+                      <select
+                        value={staffDraft.salaryType}
+                        onChange={(e) => setStaffDraft((prev) => ({ ...prev, salaryType: e.target.value as "hourly" | "daily" | "monthly" }))}
+                      >
+                        <option value="monthly">รายเดือน</option>
+                        <option value="daily">รายวัน</option>
+                        <option value="hourly">รายชั่วโมง</option>
+                      </select>
+                    </div>
+                    <div className="bo-form-group">
+                      <label>
+                        {staffDraft.salaryType === "monthly" ? "เงินเดือน (บาท)" : staffDraft.salaryType === "daily" ? "ค่าจ้างต่อวัน (บาท)" : "ค่าจ้างต่อชั่วโมง (บาท)"}
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.5"
+                        value={
+                          staffDraft.salaryType === "monthly" ? staffDraft.monthlySalary
+                          : staffDraft.salaryType === "daily" ? staffDraft.dailyWage
+                          : staffDraft.hourlyWage
+                        }
+                        onChange={(e) => setStaffDraft((prev) => {
+                          if (prev.salaryType === "monthly") return { ...prev, monthlySalary: e.target.value };
+                          if (prev.salaryType === "daily") return { ...prev, dailyWage: e.target.value };
+                          return { ...prev, hourlyWage: e.target.value };
+                        })}
+                        placeholder="0"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="bo-form-section-title">โควต้าวันลา (วัน/ปี)</div>
+                  <div className="bo-form-row">
+                    <div className="bo-form-group">
+                      <label>ลาป่วย</label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={staffDraft.leaveQuotaSick}
+                        onChange={(e) => setStaffDraft((prev) => ({ ...prev, leaveQuotaSick: e.target.value }))}
+                      />
+                    </div>
+                    <div className="bo-form-group">
+                      <label>ลากิจ</label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={staffDraft.leaveQuotaPersonal}
+                        onChange={(e) => setStaffDraft((prev) => ({ ...prev, leaveQuotaPersonal: e.target.value }))}
+                      />
+                    </div>
+                    <div className="bo-form-group">
+                      <label>ลาพักร้อน</label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={staffDraft.leaveQuotaVacation}
+                        onChange={(e) => setStaffDraft((prev) => ({ ...prev, leaveQuotaVacation: e.target.value }))}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="bo-form-section-title">ผู้ติดต่อกรณีฉุกเฉิน (ไม่บังคับ)</div>
+                  <div className="bo-form-row">
+                    <div className="bo-form-group">
+                      <label>ชื่อ</label>
+                      <input
+                        type="text"
+                        value={staffDraft.emergencyName}
+                        onChange={(e) => setStaffDraft((prev) => ({ ...prev, emergencyName: e.target.value }))}
+                        placeholder="ชื่อ-นามสกุล"
+                      />
+                    </div>
+                    <div className="bo-form-group">
+                      <label>เบอร์โทร</label>
+                      <input
+                        type="tel"
+                        value={staffDraft.emergencyPhone}
+                        onChange={(e) => setStaffDraft((prev) => ({ ...prev, emergencyPhone: e.target.value }))}
+                        placeholder="0xx-xxx-xxxx"
+                      />
+                    </div>
+                    <div className="bo-form-group">
+                      <label>ความสัมพันธ์</label>
+                      <input
+                        type="text"
+                        value={staffDraft.emergencyRelation}
+                        onChange={(e) => setStaffDraft((prev) => ({ ...prev, emergencyRelation: e.target.value }))}
+                        placeholder="เช่น พ่อ, แม่, คู่สมรส"
+                      />
+                    </div>
+                  </div>
+
                   {staffFormError && <div className="bo-form-error">{staffFormError}</div>}
                 </div>
                 <div className="bo-modal-footer">
@@ -5707,6 +3881,17 @@ export default function BackofficePage() {
               </div>
             </div>
           )}
+
+          <LeaveRequestModal
+            open={leaveModalOpen}
+            draft={leaveDraft}
+            staffMembers={staffMembers}
+            error={leaveDraftError}
+            saving={leaveSaving}
+            onChange={(patch) => setLeaveDraft((prev) => ({ ...prev, ...patch }))}
+            onClose={() => setLeaveModalOpen(false)}
+            onSubmit={handleSubmitLeave}
+          />
 
           {deleteStaffModal && (
             <div

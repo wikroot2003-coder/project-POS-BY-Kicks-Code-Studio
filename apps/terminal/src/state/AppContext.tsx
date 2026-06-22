@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
-import type { Zone, PrinterId } from "@pos/shared";
+import type { Zone, PrinterId, Printer } from "@pos/shared";
 import type {
   AppState,
   AppSettings,
@@ -14,7 +14,8 @@ import type {
   OrderType,
   OrderHistoryEntry,
   OrderHistoryStatus,
-  ActivityLogEntry
+  ActivityLogEntry,
+  PrintNotice
 } from "./types";
 import type { MenuStore } from "../utils/menuApi";
 import { STATUS, KOT_TYPE } from "./types";
@@ -24,6 +25,8 @@ import { deleteTicket, getTickets, TICKET_POLL_MS, upsertTicket } from "../utils
 import { getMenuStore, saveMenuStore } from "../utils/menuApi";
 import { appendKots, getKots } from "../utils/kotApi";
 import { verifyPin } from "../utils/staffApi";
+import { getPrinters, sendPrint } from "../utils/printerApi";
+import { recordSale, recordStockMovement } from "../utils/stockApi";
 
 const MENU_POLL_MS = Number(
   (import.meta as ImportMeta & { env: Record<string, string | undefined> }).env.VITE_MENU_POLL_MS
@@ -411,7 +414,9 @@ function createInitialState(): AppState {
       serviceChargeRate: 0,
       autoPrintKot: true,
       autoPrintBill: false
-    }
+    },
+    printers: [],
+    printNotices: []
   };
 }
 
@@ -459,7 +464,9 @@ type Actions = {
   }) => void;
 
   changeQtyDraft: (orderItemId: string, delta: number) => void;
+  removeDraftItem: (orderItemId: string) => void;
   toggleServed: (orderItemId: string) => void;
+  setTicketCustomer: (tableId: string, customer: { id: string; name: string; phone?: string } | null) => boolean;
 
   printKOT: (printerId: PrinterId, payload: PrintPayload) => void;
   fireDraftItems: () => void;
@@ -474,6 +481,11 @@ type Actions = {
 
   deleteOrderHistory: (orderId: string) => boolean;
   voidOrder: (orderId: string, reason: string) => boolean;
+  appendActivity: (payload: Omit<ActivityLogEntry, "id" | "createdAt"> & { createdAt?: number }) => void;
+
+  printInvoice: (tableId: string) => Promise<{ ok: boolean; error?: string }>;
+  dismissPrintNotice: (id: string) => void;
+  recordStockAdjustment: (menuId: string, delta: number, reason?: string) => Promise<{ ok: boolean; error?: string }>;
 };
 
 const Ctx = createContext<{ state: AppState; actions: Actions } | null>(null);
@@ -602,6 +614,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    let alive = true;
+    const loadPrinters = async () => {
+      const res = await getPrinters();
+      if (!alive || !res.ok) return;
+      setState((s) => {
+        if (JSON.stringify(s.printers) === JSON.stringify(res.data.printers)) return s;
+        return { ...s, printers: res.data.printers };
+      });
+    };
+    void loadPrinters();
+    const id = setInterval(() => void loadPrinters(), 15000);
+    return () => {
+      alive = false;
+      clearInterval(id);
+    };
+  }, []);
+
+  useEffect(() => {
     const prev = prevActiveRef.current;
     if (prev && prev !== state.activeTable) {
       const payload = { tableId: prev, sessionId: state.sessionId };
@@ -701,8 +731,109 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [state.activityLog]);
 
   const actions: Actions = useMemo(() => {
+    const pushPrintNotice = (notice: Omit<PrintNotice, "id" | "createdAt">) => {
+      const entry: PrintNotice = {
+        id: makeId("pn"),
+        createdAt: Date.now(),
+        ...notice
+      };
+      setState((s) => ({ ...s, printNotices: [...s.printNotices.slice(-4), entry] }));
+    };
+
     const printKOT: Actions["printKOT"] = (printerId, payload) => {
-      console.log("[PRINT]", printerId, payload);
+      if (!stateRef.current.settings.autoPrintKot) {
+        console.log("[PRINT] skipped (autoPrintKot off)", printerId);
+        return;
+      }
+      const printer = stateRef.current.printers.find((p) => p.id === printerId);
+      const printerLabel = printer?.name ?? printerId;
+      void sendPrint(printerId, "kot", {
+        header: payload.header,
+        tableId: payload.tableId,
+        zone: payload.zone,
+        seq: payload.seq,
+        createdAt: payload.createdAt,
+        isReminder: payload.isReminder ?? false,
+        lines: payload.lines
+      }).then((res) => {
+        if (res.ok) {
+          pushPrintNotice({ tone: "ok", message: `✓ ส่ง KOT → ${printerLabel}` });
+        } else {
+          pushPrintNotice({
+            tone: "error",
+            message: `พิมพ์ KOT ไม่สำเร็จ (${printerLabel}): ${res.error}`
+          });
+        }
+      });
+    };
+
+    const printInvoice: Actions["printInvoice"] = async (tableId) => {
+      const snapshot = stateRef.current;
+      const ticket = snapshot.tickets[tableId];
+      if (!ticket) {
+        pushPrintNotice({ tone: "error", message: "ไม่พบข้อมูลออเดอร์ที่จะพิมพ์" });
+        return { ok: false, error: "ticket_not_found" };
+      }
+      const cashier = snapshot.printers.find((p) => p.type === "cashier");
+      const fallback = !cashier ? snapshot.printers.find((p) => p.type !== "kitchen") : null;
+      const printer = cashier ?? fallback ?? snapshot.printers[0];
+      if (!printer) {
+        pushPrintNotice({ tone: "error", message: "ยังไม่ได้ตั้งค่าเครื่องพิมพ์แคชเชียร์" });
+        return { ok: false, error: "no_printer" };
+      }
+
+      const vatRate = snapshot.settings.vatRate;
+      const serviceChargeRate = snapshot.settings.serviceChargeRate;
+      const totalInclVat = ticket.items.reduce((sum, it) => sum + it.priceInclVat * it.qty, 0);
+      const factor = 1 + vatRate / 100;
+      const baseBeforeDiscount = +(totalInclVat / factor).toFixed(2);
+      let discountAmount = 0;
+      if (ticket.discount) {
+        const raw = ticket.discount.type === "percent"
+          ? baseBeforeDiscount * (ticket.discount.value / 100)
+          : ticket.discount.value;
+        discountAmount = +Math.max(0, Math.min(baseBeforeDiscount, raw)).toFixed(2);
+      }
+      const baseAfterDiscount = +Math.max(0, baseBeforeDiscount - discountAmount).toFixed(2);
+      const vat = +(baseAfterDiscount * (vatRate / 100)).toFixed(2);
+      const serviceCharge = +(baseAfterDiscount * (serviceChargeRate / 100)).toFixed(2);
+      const totalWithService = +(baseAfterDiscount + vat + serviceCharge).toFixed(2);
+
+      const orderType: OrderType = ticket.orderType ?? (ticket.zone === "OUT" ? "TAKEAWAY" : "DINE_IN");
+      const orderLabel = orderType === "TAKEAWAY" ? "คิว" : "โต๊ะ";
+
+      const res = await sendPrint(printer.id, "invoice", {
+        storeName: snapshot.settings.storeName,
+        branchName: snapshot.settings.branchName,
+        tableId: ticket.tableId,
+        openedAt: ticket.openedAt,
+        billedAt: ticket.billedAt ?? Date.now(),
+        items: ticket.items.map((it) => ({
+          name: it.name,
+          qty: it.qty,
+          priceInclVat: it.priceInclVat,
+          modifiers: it.modifiers
+        })),
+        totals: { baseAfterDiscount, discountAmount, vat, serviceCharge, totalWithService },
+        customer: ticket.customerName
+          ? { name: ticket.customerName, phone: ticket.customerPhone }
+          : null,
+        vatRate,
+        serviceChargeRate,
+        staffName: snapshot.staffName ?? snapshot.staffNickname ?? snapshot.role ?? "-",
+        orderLabel
+      });
+
+      if (res.ok) {
+        pushPrintNotice({ tone: "ok", message: `✓ พิมพ์ใบเสร็จ → ${printer.name}` });
+        return { ok: true };
+      }
+      pushPrintNotice({ tone: "error", message: `พิมพ์ใบเสร็จไม่สำเร็จ: ${res.error}` });
+      return { ok: false, error: res.error };
+    };
+
+    const dismissPrintNotice: Actions["dismissPrintNotice"] = (id) => {
+      setState((s) => ({ ...s, printNotices: s.printNotices.filter((n) => n.id !== id) }));
     };
 
     const setMenuStore: Actions["setMenuStore"] = (menu) => {
@@ -823,9 +954,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       return updated;
     };
 
+    const syncStockLevels = (updates: { id: string; stock: number; soldOut?: boolean }[]) => {
+      if (updates.length === 0) return;
+      const byId = new Map(updates.map((u) => [u.id, u]));
+      setState((s) => {
+        let changed = false;
+        const nextItems = s.menuItems.map((mi) => {
+          const u = byId.get(mi.id);
+          if (!u) return mi;
+          if (mi.stock === u.stock && mi.soldOut === (u.soldOut ?? mi.soldOut)) return mi;
+          changed = true;
+          return { ...mi, stock: u.stock, soldOut: u.soldOut ?? mi.soldOut };
+        });
+        return changed ? { ...s, menuItems: nextItems } : s;
+      });
+    };
+
     const fireDraftItems = () => {
       if (!ensureEditable()) return;
-      let menuToSave: MenuStore | null = null;
+      let saleLines: { menuId: string; qty: number }[] = [];
       let activity: Omit<ActivityLogEntry, "id" | "createdAt"> | null = null;
       setState((s) => {
         if (!s.activeTable) return s;
@@ -838,9 +985,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           return s;
         }
 
+        const defaultKitchenId =
+          s.printers.find((p) => p.type === "kitchen")?.id ??
+          s.printers[0]?.id;
+
         const byPrinter = new Map<PrinterId, OrderItem[]>();
         for (const it of draft) {
-          for (const pid of it.printerIds) {
+          const pids = it.printerIds.length > 0
+            ? it.printerIds
+            : (defaultKitchenId ? [defaultKitchenId] : []);
+          for (const pid of pids) {
             const arr = byPrinter.get(pid) ?? [];
             arr.push(it);
             byPrinter.set(pid, arr);
@@ -888,10 +1042,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         });
 
         const nextTicket: Ticket = { ...t, items, kotSeq: nextSeq, isBilled: false, isReserved: false };
+        // Optimistic local deduction for instant UI; the authoritative deduction
+        // + ledger record happens server-side via recordSale (see side-effect below).
         const stockResult = applyMenuStockChange(s.menuItems, draft, "deduct");
-        if (stockResult.changed) {
-          menuToSave = normalizeMenuStore({ items: stockResult.items, categories: s.menuCategories });
+        const trackedById = new Map(s.menuItems.map((mi) => [mi.id, mi.stockTracking !== false]));
+        const aggregate = new Map<string, number>();
+        for (const it of draft) {
+          if (!it.menuId || !trackedById.get(it.menuId)) continue;
+          aggregate.set(it.menuId, (aggregate.get(it.menuId) ?? 0) + it.qty);
         }
+        saleLines = Array.from(aggregate.entries()).map(([menuId, qty]) => ({ menuId, qty }));
         if (newKots.length) {
           void appendKots(newKots);
         }
@@ -915,33 +1075,85 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           previewKotIds: newKots.map((k) => k.id)
         };
       });
-      if (menuToSave) {
-        void saveMenuStore(menuToSave);
+      if (saleLines.length > 0) {
+        const performedBy = stateRef.current.staffId ?? stateRef.current.role ?? "pos";
+        void recordSale(saleLines, performedBy).then((res) => {
+          if (res.ok) {
+            // Reconcile local stock with the server's authoritative levels.
+            syncStockLevels(res.data.menu.items.map((i) => ({ id: i.id, stock: i.stock, soldOut: i.soldOut })));
+          }
+        });
       }
       if (activity) appendActivity(activity);
     };
 
+    const recordStockAdjustment: Actions["recordStockAdjustment"] = async (menuId, delta, reason) => {
+      if (!ensureEditable()) return { ok: false, error: "view_only" };
+      if (!Number.isFinite(delta) || delta === 0) return { ok: false, error: "invalid_delta" };
+      const performedBy = stateRef.current.staffId ?? stateRef.current.role ?? "system";
+      const res = await recordStockMovement({
+        menuId,
+        type: "adjust",
+        qty: delta,
+        reason,
+        performedBy
+      });
+      if (!res.ok) return { ok: false, error: res.error };
+      syncStockLevels([{ id: res.data.menu.id, stock: res.data.menu.stock }]);
+      const item = stateRef.current.menuItems.find((mi) => mi.id === menuId);
+      appendActivity({
+        type: "menu_stock",
+        status: "completed",
+        message: `ปรับสต็อก ${item?.name ?? menuId} (${delta > 0 ? "+" : ""}${delta})${reason ? ` — ${reason}` : ""}`,
+        role: stateRef.current.role ?? undefined
+      });
+      return { ok: true };
+    };
+
     return {
+      appendActivity,
+      printInvoice,
+      dismissPrintNotice,
+      recordStockAdjustment,
       async login(pin) {
         const res = await verifyPin(pin);
         if (!res.ok) {
           alert("PIN ไม่ถูกต้อง");
           return;
         }
-        const staff = res.data.staff;
-        setState((s) => ({
-          ...s,
-          role: staff.role as Role,
-          staffId: staff.id,
-          staffName: staff.name,
-          staffNickname: staff.nickname,
-          orderMode: null,
-          screen: "mode_select"
-        }));
+        const match = res.data.staff;
+        if (match) {
+          const staffName = match.nickname || match.name;
+          setState((s) => ({
+            ...s,
+            screen: "mode_select",
+            role: match.role,
+            staffId: match.id,
+            staffName: match.name,
+            staffNickname: match.nickname
+          }));
+          appendActivity({
+            type: "login",
+            status: "completed",
+            message: `เข้าสู่ระบบ`,
+            role: match.role,
+            actorName: staffName
+          });
+        }
       },
 
       logout() {
         const snapshot = stateRef.current;
+        const staffName = snapshot.staffNickname || snapshot.staffName;
+        if (staffName) {
+          appendActivity({
+            type: "logout",
+            status: "completed",
+            message: `ออกจากระบบ`,
+            role: snapshot.role ?? undefined,
+            actorName: staffName
+          });
+        }
         if (snapshot.activeTable) {
           const payload = { tableId: snapshot.activeTable, sessionId: snapshot.sessionId };
           void releaseLockWithRetry(payload)
@@ -1113,6 +1325,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             if (ok) clearStoredLock(payload);
           });
         }
+        if (status === "BILLED" && stateRef.current.settings.autoPrintBill) {
+          // Fire-and-forget — printInvoice reads the latest state when it runs
+          setTimeout(() => {
+            void printInvoice(tableId);
+          }, 0);
+        }
         setState((s) => {
           const current = s.tickets[tableId];
           if (status === "AVAILABLE") {
@@ -1262,6 +1480,53 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         });
       },
 
+      removeDraftItem(orderItemId) {
+        if (!ensureEditable()) return;
+        let activity: Omit<ActivityLogEntry, "id" | "createdAt"> | null = null;
+        setState((s) => {
+          if (!s.activeTable) return s;
+          const t = s.tickets[s.activeTable];
+          if (!t) return s;
+          const target = t.items.find((it) => it.id === orderItemId && it.status === STATUS.DRAFT);
+          if (!target) return s;
+          const items = t.items.filter((it) => it.id !== orderItemId);
+          const orderType = inferOrderTypeFromTicket(t);
+          const tableLabel = orderType === "TAKEAWAY" ? "คิว" : "โต๊ะ";
+          activity = {
+            type: "order",
+            status: "warning",
+            message: `${tableLabel} ${t.tableId} ลบ ${target.name} x${target.qty}`,
+            role: s.role ?? undefined,
+            tableId: t.tableId,
+            orderId: resolveOrderId(t)
+          };
+          return { ...s, tickets: { ...s.tickets, [s.activeTable]: { ...t, items } } };
+        });
+        if (activity) appendActivity(activity);
+      },
+
+      setTicketCustomer(tableId, customer) {
+        if (!ensureEditable()) return false;
+        let updated = false;
+        setState((s) => {
+          const current = s.tickets[tableId];
+          if (!current) return s;
+          updated = true;
+          const nextTicket: Ticket = { ...current };
+          if (!customer) {
+            delete nextTicket.customerId;
+            delete nextTicket.customerName;
+            delete nextTicket.customerPhone;
+          } else {
+            nextTicket.customerId = customer.id;
+            nextTicket.customerName = customer.name;
+            if (customer.phone) nextTicket.customerPhone = customer.phone;
+          }
+          return { ...s, tickets: { ...s.tickets, [tableId]: nextTicket } };
+        });
+        return updated;
+      },
+
       toggleServed(orderItemId) {
         if (!ensureEditable()) return;
         setState((s) => {
@@ -1299,9 +1564,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             return s;
           }
 
+          const defaultKitchenId =
+            s.printers.find((p) => p.type === "kitchen")?.id ??
+            s.printers[0]?.id;
           const byPrinter = new Map<PrinterId, OrderItem[]>();
           for (const it of selected) {
-            for (const pid of it.printerIds) {
+            const pids = it.printerIds.length > 0
+              ? it.printerIds
+              : (defaultKitchenId ? [defaultKitchenId] : []);
+            for (const pid of pids) {
               const arr = byPrinter.get(pid) ?? [];
               arr.push(it);
               byPrinter.set(pid, arr);

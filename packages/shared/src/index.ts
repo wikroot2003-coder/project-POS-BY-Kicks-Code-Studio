@@ -1,10 +1,14 @@
 export type PrinterId = string;
 
+export type PrinterKind = "kitchen" | "cashier";
+
 export type Printer = {
   id: PrinterId;
   name: string;
   ip: string;
   port: number;
+  type?: PrinterKind;
+  cols?: number;
 };
 
 export type PrinterStatus = "online" | "offline";
@@ -86,6 +90,9 @@ export type Ticket = {
   isReserved?: boolean;
   lockedBy?: string;
   lockedAt?: number;
+  customerId?: string;
+  customerName?: string;
+  customerPhone?: string;
 };
 
 export const STAFF_ROLES = ["OWNER", "SUPERVISOR", "CASHIER", "ORDER", "SERVICE", "TAKEAWAY"] as const;
@@ -103,6 +110,9 @@ export type ShiftSlot = {
   end: string;
 };
 
+export const SALARY_TYPES = ["hourly", "daily", "monthly"] as const;
+export type SalaryType = (typeof SALARY_TYPES)[number];
+
 export type StaffMember = {
   id: string;
   name: string;
@@ -119,7 +129,14 @@ export type StaffMember = {
     name: string;
     phone: string;
     relation: string;
-  };
+  } | null;
+  salaryType?: SalaryType;
+  hourlyWage?: number;
+  dailyWage?: number;
+  monthlySalary?: number;
+  leaveQuotaSick?: number;
+  leaveQuotaPersonal?: number;
+  leaveQuotaVacation?: number;
   customPermissions?: PermissionId[];
   lastSeenMinutes: number;
   createdAt?: number;
@@ -132,6 +149,11 @@ export type DaysOffMode = "auto" | "manual";
 export const ATTENDANCE_STATUSES = ["on_time", "late", "absent", "leave", "early_leave"] as const;
 export type AttendanceStatus = (typeof ATTENDANCE_STATUSES)[number];
 
+export type AttendanceBreak = {
+  start: number;
+  end?: number;
+};
+
 export type AttendanceRecord = {
   id: string;
   staffId: string;
@@ -141,10 +163,13 @@ export type AttendanceRecord = {
   scheduledEnd?: string;
   checkIn?: number;
   checkOut?: number;
+  breaks?: AttendanceBreak[];
   status: AttendanceStatus;
   lateMinutes?: number;
   earlyLeaveMinutes?: number;
   overtimeMinutes?: number;
+  breakMinutes?: number;
+  netWorkMinutes?: number;
   notes?: string;
   approvedBy?: string;
   createdAt: number;
@@ -192,6 +217,83 @@ export type StaffPermissions = {
   updatedBy: string;
 };
 
+export const LEAVE_TYPES = ["sick", "personal", "vacation"] as const;
+export type LeaveType = (typeof LEAVE_TYPES)[number];
+
+export const LEAVE_STATUSES = ["pending", "approved", "rejected", "cancelled"] as const;
+export type LeaveRequestStatus = (typeof LEAVE_STATUSES)[number];
+
+export type LeaveRequest = {
+  id: string;
+  staffId: string;
+  type: LeaveType;
+  startDate: string;
+  endDate: string;
+  days: number;
+  reason: string;
+  status: LeaveRequestStatus;
+  requestedAt: number;
+  reviewedAt?: number;
+  reviewedBy?: string;
+  reviewNote?: string;
+};
+
+export type LeaveRequestStore = {
+  requests: LeaveRequest[];
+  updatedAt: number;
+};
+
+export const STOCK_MOVEMENT_TYPES = ["receive", "waste", "count", "adjust", "sale", "transfer"] as const;
+export type StockMovementType = (typeof STOCK_MOVEMENT_TYPES)[number];
+
+export type StockMovement = {
+  id: string;
+  menuId: string;
+  menuName: string;
+  category?: string;
+  type: StockMovementType;
+  qty: number;
+  beforeStock: number;
+  afterStock: number;
+  unitCost?: number;
+  reason?: string;
+  reference?: string;
+  performedBy: string;
+  performedAt: number;
+};
+
+export type StockMovementStore = {
+  movements: StockMovement[];
+  updatedAt: number;
+};
+
+export type StockSnapshotItem = {
+  menuId: string;
+  menuName: string;
+  category: string;
+  stock: number;
+  lowStock: number;
+  stockTracking: boolean;
+  soldOut: boolean;
+  status: "in_stock" | "low_stock" | "sold_out" | "not_tracking";
+  lastMovementAt?: number;
+  movementsToday: number;
+  unitCost: number;
+  stockValue: number;
+  soldTodayQty: number;
+  needsReorder: boolean;
+};
+
+export const STOCK_WASTE_REASONS = [
+  "หมดอายุ",
+  "ตกแตก",
+  "ปรุงผิด",
+  "เน่าเสีย",
+  "ทดสอบ/ชิม",
+  "อื่นๆ"
+] as const;
+export type StockWasteReason = (typeof STOCK_WASTE_REASONS)[number];
+
 export const AUDIT_ACTIONS = [
   "staff_create",
   "staff_update",
@@ -199,11 +301,17 @@ export const AUDIT_ACTIONS = [
   "permission_change",
   "attendance_checkin",
   "attendance_checkout",
+  "attendance_break_start",
+  "attendance_break_end",
   "attendance_override",
   "shift_create",
   "shift_update",
   "shift_delete",
-  "schedule_update"
+  "schedule_update",
+  "leave_request_create",
+  "leave_request_approve",
+  "leave_request_reject",
+  "leave_request_cancel"
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

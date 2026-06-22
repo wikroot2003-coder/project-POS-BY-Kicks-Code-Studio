@@ -1,4 +1,4 @@
-import type { Printer, PrinterStatus } from "@pos/shared";
+import type { Printer, PrinterKind, PrinterStatus } from "@pos/shared";
 
 type ApiResponse<T> =
   | { ok: true; data: T }
@@ -25,12 +25,26 @@ export async function getPrinters(): Promise<ApiResponse<{ printers: Printer[] }
 }
 
 export async function savePrinter(
-  printer: { id?: string; name: string; ip: string; port: number }
+  printer: { id?: string; name: string; ip: string; port: number; type?: PrinterKind; cols?: number }
 ): Promise<ApiResponse<{ printer: Printer }>> {
   return requestJson<{ printer: Printer }>("/printers", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ printer })
+  });
+}
+
+export type PrintKind = "kot" | "invoice" | "raw";
+
+export async function sendPrint(
+  printerId: string,
+  kind: PrintKind,
+  payload: unknown
+): Promise<ApiResponse<{ bytes: number }>> {
+  return requestJson<{ bytes: number }>("/print", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ printerId, kind, payload })
   });
 }
 

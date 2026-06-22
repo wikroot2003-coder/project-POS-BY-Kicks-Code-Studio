@@ -2,6 +2,7 @@ import { ITEM_STATUS } from "@pos/shared";
 import type {
   Zone,
   PrinterId,
+  Printer,
   MenuItem as SharedMenuItem,
   OrderItem as SharedOrderItem,
   Ticket as SharedTicket,
@@ -58,7 +59,15 @@ export type OrderHistoryEntry = {
   voidReason?: string;
 };
 
-export type ActivityType = "order" | "payment" | "alert" | "void";
+export type ActivityType = 
+  | "order" | "payment" | "alert" | "void"
+  | "staff_add" | "staff_edit" | "staff_delete"
+  | "menu_add" | "menu_edit" | "menu_delete" | "menu_stock" | "menu_soldout"
+  | "category_add" | "category_delete"
+  | "customer_add" | "customer_edit" | "customer_delete"
+  | "floor_zone_add" | "floor_zone_delete" | "floor_table_add" | "floor_table_edit" | "floor_table_delete"
+  | "settings_change"
+  | "login" | "logout";
 export type ActivityStatus = "pending" | "completed" | "warning" | "danger";
 
 export type ActivityLogEntry = {
@@ -68,6 +77,7 @@ export type ActivityLogEntry = {
   message: string;
   createdAt: number;
   role?: Role;
+  actorName?: string;
   tableId?: string;
   orderId?: string;
 };
@@ -100,6 +110,13 @@ export type AppSettings = {
   autoPrintBill: boolean;
 };
 
+export type PrintNotice = {
+  id: string;
+  createdAt: number;
+  tone: "ok" | "error";
+  message: string;
+};
+
 export type AppState = {
   screen: Screen;
   sessionId: string;
@@ -121,4 +138,6 @@ export type AppState = {
   menuLoading: boolean;
   menuError: string;
   settings: AppSettings;
+  printers: Printer[];
+  printNotices: PrintNotice[];
 };

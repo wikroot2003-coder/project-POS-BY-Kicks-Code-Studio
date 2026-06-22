@@ -9,7 +9,10 @@ import type {
   AttendanceSummary,
   PermissionId,
   StaffPermissions,
-  AuditLog
+  AuditLog,
+  LeaveRequest,
+  LeaveType,
+  LeaveRequestStatus
 } from "@pos/shared";
 
 export type StaffStore = {
@@ -125,6 +128,17 @@ export async function getAttendance(date?: string, staffId?: string): Promise<Ap
   return requestJson(`/attendance${query}`, { method: "GET" });
 }
 
+export async function getAttendanceRange(from: string, to: string, staffId?: string): Promise<ApiResponse<{
+  records: AttendanceRecord[];
+  summary: AttendanceSummary;
+}>> {
+  const params = new URLSearchParams();
+  params.set("from", from);
+  params.set("to", to);
+  if (staffId) params.set("staffId", staffId);
+  return requestJson(`/attendance?${params.toString()}`, { method: "GET" });
+}
+
 export async function checkIn(staffId: string, shiftId: string, performedBy?: string): Promise<ApiResponse<{
   record: AttendanceRecord;
 }>> {
@@ -221,7 +235,7 @@ export async function verifyPin(pin: string): Promise<ApiResponse<{
 }
 
 export async function createOrUpdateStaffMember(
-  member: Partial<StaffMember> & { name: string; pin: string },
+  member: Partial<StaffMember> & { name: string; pin: string; id?: string },
   performedBy?: string
 ): Promise<ApiResponse<{ member: StaffMember }>> {
   return requestJson("/staff/member", {
@@ -237,4 +251,65 @@ export async function deleteStaffMember(
 ): Promise<ApiResponse<Record<string, never>>> {
   const query = performedBy ? `?performedBy=${encodeURIComponent(performedBy)}` : "";
   return requestJson(`/staff/member/${encodeURIComponent(staffId)}${query}`, { method: "DELETE" });
+}
+
+export async function getLeaveRequests(filters?: {
+  staffId?: string;
+  status?: LeaveRequestStatus;
+}): Promise<ApiResponse<{ requests: LeaveRequest[] }>> {
+  const params = new URLSearchParams();
+  if (filters?.staffId) params.set("staffId", filters.staffId);
+  if (filters?.status) params.set("status", filters.status);
+  const query = params.toString() ? `?${params.toString()}` : "";
+  return requestJson(`/leave-requests${query}`, { method: "GET" });
+}
+
+export async function createLeaveRequest(payload: {
+  staffId: string;
+  type: LeaveType;
+  startDate: string;
+  endDate: string;
+  reason: string;
+  performedBy?: string;
+}): Promise<ApiResponse<{ request: LeaveRequest }>> {
+  return requestJson("/leave-requests", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  });
+}
+
+export async function reviewLeaveRequest(
+  requestId: string,
+  action: "approve" | "reject" | "cancel",
+  reviewedBy: string,
+  reviewNote?: string
+): Promise<ApiResponse<{ request: LeaveRequest }>> {
+  return requestJson(`/leave-requests/${encodeURIComponent(requestId)}/${action}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ reviewedBy, reviewNote })
+  });
+}
+
+export async function startBreak(
+  staffId: string,
+  performedBy?: string
+): Promise<ApiResponse<{ record: AttendanceRecord }>> {
+  return requestJson("/attendance/break-start", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ staffId, performedBy })
+  });
+}
+
+export async function endBreak(
+  staffId: string,
+  performedBy?: string
+): Promise<ApiResponse<{ record: AttendanceRecord }>> {
+  return requestJson("/attendance/break-end", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ staffId, performedBy })
+  });
 }

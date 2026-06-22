@@ -7,7 +7,7 @@ export default function Topbar({
   title,
   right
 }: {
-  title: string;
+  title: ReactNode;
   right?: ReactNode;
 }) {
   const { state, actions } = useApp();
@@ -53,7 +53,9 @@ export default function Topbar({
       id: printerDraft.id,
       name: printerDraft.name,
       ip: printerDraft.ip,
-      port: printerDraft.port || 9100
+      port: printerDraft.port || 9100,
+      type: printerDraft.type ?? "kitchen",
+      cols: printerDraft.cols ?? 32
     });
     if (!saveRes.ok) {
       alert("Failed to save printer");
@@ -205,8 +207,13 @@ export default function Topbar({
                     <div className="bo-printer-info">
                       <span className={`bo-printer-dot ${printerStatuses[p.id] === "online" ? "online" : ""}`} />
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                        <span className="bo-printer-name">{p.name}</span>
-                        <span className="bo-printer-ip">{p.ip}:{p.port || 9100}</span>
+                        <span className="bo-printer-name">
+                          {p.name}{" "}
+                          <span style={{ fontSize: 11, padding: '2px 6px', borderRadius: 6, background: p.type === "cashier" ? '#dbeafe' : '#fef3c7', color: p.type === "cashier" ? '#1f7ae0' : '#b45309', fontWeight: 600, marginLeft: 4 }}>
+                            {p.type === "cashier" ? "แคชเชียร์" : "ครัว"}
+                          </span>
+                        </span>
+                        <span className="bo-printer-ip">{p.ip}:{p.port || 9100}{p.cols ? ` • ${p.cols} cols` : ""}</span>
                       </div>
                     </div>
                     <div className="bo-printer-actions">
@@ -242,6 +249,23 @@ export default function Topbar({
                       type="number"
                       value={printerDraft.port || 9100}
                       onChange={(e) => setPrinterDraft(p => ({ ...p, port: Number(e.target.value) }))}
+                      style={{ flex: 1 }}
+                    />
+                  </div>
+                  <div style={{ display: 'flex', gap: '8px' }}>
+                    <select
+                      value={printerDraft.type ?? "kitchen"}
+                      onChange={(e) => setPrinterDraft(p => ({ ...p, type: e.target.value as "kitchen" | "cashier" }))}
+                      style={{ flex: 2 }}
+                    >
+                      <option value="kitchen">ครัว (KOT)</option>
+                      <option value="cashier">แคชเชียร์ (ใบเสร็จ)</option>
+                    </select>
+                    <input
+                      placeholder="Cols (32)"
+                      type="number"
+                      value={printerDraft.cols ?? 32}
+                      onChange={(e) => setPrinterDraft(p => ({ ...p, cols: Number(e.target.value) || 32 }))}
                       style={{ flex: 1 }}
                     />
                   </div>
